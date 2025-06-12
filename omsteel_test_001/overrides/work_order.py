@@ -326,6 +326,11 @@ class CustomWorkOrder(BaseWorkOrder):
 
 
 
+@frappe.whitelist()
+def run_set_required_items(work_order_name):
+    doc = frappe.get_doc("Work Order", work_order_name)
+    custom_wo = CustomWorkOrder(doc.as_dict())
+    custom_wo.set_required_items()
 
 
 
