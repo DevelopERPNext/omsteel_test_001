@@ -1,0 +1,89 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:name1",
+ "creation": "2025-07-31 17:36:35.489341",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "name1",
+  "quantity_and_rate",
+  "source_warehouse_a_001",
+  "work_in_progress_warehouse_a_001",
+  "column_break_6",
+  "target_warehouse_a_001",
+  "scrap_warehouse_a_001"
+ ],
+ "fields": [
+  {
+   "fieldname": "quantity_and_rate",
+   "fieldtype": "Section Break",
+   "label": "Quantity and Rate"
+  },
+  {
+   "fieldname": "column_break_6",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "name1",
+   "fieldtype": "Data",
+   "label": "Name",
+   "unique": 1
+  },
+  {
+   "fieldname": "source_warehouse_a_001",
+   "fieldtype": "Link",
+   "label": "source_warehouse_a_001",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "work_in_progress_warehouse_a_001",
+   "fieldtype": "Link",
+   "label": "work_in_progress_warehouse_a_001",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "target_warehouse_a_001",
+   "fieldtype": "Link",
+   "label": "target_warehouse_a_001",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "scrap_warehouse_a_001",
+   "fieldtype": "Link",
+   "label": "scrap_warehouse_a_001",
+   "options": "Warehouse"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2025-07-31 17:41:16.150820",
+ "modified_by": "m.khatab@punditnet.com",
+ "module": "Omsteel Test 001",
+ "name": "Default Warehouses for Production Khattab",
+ "naming_rule": "By fieldname",
+ "owner": "m.khatab@punditnet.com",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "quick_entry": 1,
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "track_seen": 1
+}
