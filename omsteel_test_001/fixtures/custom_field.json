@@ -347,5 +347,84 @@
   "read_only": 0,
   "reqd": 0,
   "sync_on_migrate": 1
-  }
+  },
+ {
+   "doctype": "Custom Field",
+   "dt": "Stock Entry",
+   "module": "Omsteel Test 001",
+   "name": "scan_barcode_section_material_transfer",
+   "fieldname": "scan_barcode_section_material_transfer",
+   "fieldtype": "Section Break",
+   "label": "الباركود",
+   "insert_after": "scan_barcode",
+   "allow_on_submit": 0,
+   "read_only": 0,
+   "reqd": 0,
+   "collapsible": 0,
+   "bold": 1,
+   "translatable": 0,
+   "hidden": 0,
+   "print_hide": 0,
+   "report_hide": 0,
+   "sync_on_migrate": 1
+ },
+ {
+   "doctype": "Custom Field",
+   "dt": "Stock Entry",
+   "module": "Omsteel Test 001",
+   "name": "batch_scanner_input",
+   "fieldname": "batch_scanner_input",
+   "fieldtype": "Data",
+   "label": "Batch Scanner Input",
+   "insert_after": "scan_barcode_section_material_transfer",
+   "depends_on": "eval:doc.stock_entry_type=='Material Transfer'",
+   "sync_on_migrate": 1
+ },
+ {
+   "doctype": "Custom Field",
+   "dt": "Stock Entry",
+   "module": "Omsteel Test 001",
+   "name": "btn_add_batch_item",
+   "fieldname": "btn_add_batch_item",
+   "fieldtype": "Button",
+   "label": "➕ إضافة الصنف من الباتش",
+   "insert_after": "batch_scanner_input",
+   "depends_on": "eval:doc.stock_entry_type=='Material Transfer'",
+   "sync_on_migrate": 1
+ },
+ {
+   "doctype": "Custom Field",
+   "dt": "Stock Entry",
+   "module": "Omsteel Test 001",
+   "name": "scan_column_break_material_transfer",
+   "fieldname": "scan_column_break_material_transfer",
+   "fieldtype": "Column Break",
+   "insert_after": "btn_add_batch_item",
+   "sync_on_migrate": 1
+ },
+ {
+   "doctype": "Custom Field",
+   "dt": "Stock Entry",
+   "module": "Omsteel Test 001",
+   "name": "batch_scanner_qty",
+   "fieldname": "batch_scanner_qty",
+   "fieldtype": "Float",
+   "label": "Batch Scanner Qty",
+   "insert_after": "scan_column_break_material_transfer",
+   "depends_on": "eval:doc.stock_entry_type=='Material Transfer'",
+   "sync_on_migrate": 1
+ },
+ {
+   "doctype": "Custom Field",
+   "dt": "Stock Entry",
+   "module": "Omsteel Test 001",
+   "name": "batch_scanner_warehouse",
+   "fieldname": "batch_scanner_warehouse",
+   "fieldtype": "Link",
+   "label": "Batch Scanner Warehouse",
+   "options": "Warehouse",
+   "insert_after": "batch_scanner_qty",
+   "depends_on": "eval:doc.stock_entry_type=='Material Transfer'",
+   "sync_on_migrate": 1
+ }
 ]

@@ -11,10 +11,15 @@ from frappe.utils import flt
 
 from frappe.utils import nowdate, now_datetime
 
+import uuid
+
+# import re
 
 
 from erpnext.stock.doctype.stock_entry.stock_entry import StockEntry
 
+
+from erpnext.stock.doctype.batch.batch import get_batch_qty
 
 
 
@@ -1957,50 +1962,129 @@ def check_batch_bundle_and_batch_no(doc, method):
 
 
 
+#
+# @frappe.whitelist(allow_guest=False)
+# def create_serial_and_batch_bundles(doc_name, method=None):
+#     doc = frappe.get_doc("Stock Entry", doc_name)
+#     bundle_map = {}
+#
+#     # # check_update_create_batch_bundles = frappe.get_all(
+#     # #     "Stock Entry",
+#     # #     filters={"name": doc.name},
+#     # #     fields=["update_create_batch_bundles"]
+#     # # )
+#     #
+#     # # Query to check the column value
+#     # query = """
+#     #         SELECT update_create_batch_bundles
+#     #         FROM `tabStock Entry`
+#     #         WHERE name = %s
+#     #     """
+#     # check_update_create_batch_bundles = frappe.db.sql(query, (doc_name,), as_dict=True)
+#     #
+#     # # if not check_update_create_batch_bundles:
+#     # #     frappe.throw(f'No Stock Entry found with name: {doc_name}')
+#     #
+#     # update_create_batch_bundles_info = check_update_create_batch_bundles[0].get('update_create_batch_bundles', 0)
+#     #
+#     # frappe.msgprint(str(update_create_batch_bundles_info), alert=True)
+#
+#     # # frappe.msgprint(str(update_create_batch_bundles_info), alert=True)
+#     #
+#     # if update_create_batch_bundles_info != 1:
+#
+#     if doc.stock_entry_type == 'Material Transfer for Manufacture':
+#         for item in doc.items:
+#             # warehouse = item.get('t_warehouse')
+#             warehouse = item.get('s_warehouse')
+#             if warehouse:
+#                 batch_no = get_fifo_batch_no(item.item_code)
+#                 next_serial_number = generate_next_serial_number()
+#
+#                 bundle = frappe.get_doc({
+#                     'doctype': 'Serial and Batch Bundle',
+#                     'item_code': item.item_code,
+#                     'qty': item.qty,
+#                     'name': next_serial_number,
+#                     'status': 'Draft',
+#                     'type_of_transaction': 'Outward',
+#                     'voucher_type': 'Stock Entry',
+#                     'voucher_no': doc.name,
+#                     'item_name': item.item_name,
+#                     'warehouse': warehouse
+#                 })
+#
+#                 bundle.append('entries', {
+#                     'batch_no': batch_no,
+#                     'qty': item.qty
+#                 })
+#
+#                 try:
+#                     bundle.insert()
+#                     frappe.msgprint(f'Serial and Batch Bundle created for Item Code: {item.item_code}', alert=True)
+#
+#                     # existing_bundle = frappe.get_doc('Serial and Batch Bundle', next_serial_number)
+#                     # if not existing_bundle:
+#                     #     frappe.throw(f'Serial and Batch Bundle {next_serial_number} not found.')
+#
+#                     # # Validate Bundle Creation
+#                     # if not frappe.db.exists('Serial and Batch Bundle', next_serial_number):
+#                     #     frappe.throw(f'Serial and Batch Bundle {next_serial_number} not found after creation.')
+#
+#                     # Map the created bundle number to the item code
+#                     bundle_map[item.item_code] = next_serial_number
+#
+#                     # Update the Stock Entry items table
+#                     for se_item in doc.items:
+#                         if se_item.item_code == item.item_code:
+#                             if hasattr(se_item, 'serial_and_batch_bundle'):
+#                                 se_item.serial_and_batch_bundle = next_serial_number
+#                             else:
+#                                 frappe.throw(
+#                                     f'Stock Entry does not have field `serial_and_batch_bundle` for Item Code: {item.item_code}'
+#                                 )
+#                     # doc.save()
+#
+#                     # if update_create_batch_bundles_info != 1:
+#                     #     frappe.db.set_value("Stock Entry", doc.name, "update_create_batch_bundles_info", 1)
+#
+#                 except frappe.ValidationError as e:
+#                     frappe.throw(f'Error creating Serial and Batch Bundle for Item Code: {item.item_code}. '
+#                                  f'Please ensure all required fields are filled. Error details: {str(e)}')
+#
+#             else:
+#                 frappe.throw(f'Warehouse is missing for item {item.item_code}')
+#
+#     return bundle_map
+
+
+
+# ==========================================================
+
 
 @frappe.whitelist(allow_guest=False)
 def create_serial_and_batch_bundles(doc_name, method=None):
     doc = frappe.get_doc("Stock Entry", doc_name)
     bundle_map = {}
 
-    # # check_update_create_batch_bundles = frappe.get_all(
-    # #     "Stock Entry",
-    # #     filters={"name": doc.name},
-    # #     fields=["update_create_batch_bundles"]
-    # # )
-    #
-    # # Query to check the column value
-    # query = """
-    #         SELECT update_create_batch_bundles
-    #         FROM `tabStock Entry`
-    #         WHERE name = %s
-    #     """
-    # check_update_create_batch_bundles = frappe.db.sql(query, (doc_name,), as_dict=True)
-    #
-    # # if not check_update_create_batch_bundles:
-    # #     frappe.throw(f'No Stock Entry found with name: {doc_name}')
-    #
-    # update_create_batch_bundles_info = check_update_create_batch_bundles[0].get('update_create_batch_bundles', 0)
-    #
-    # frappe.msgprint(str(update_create_batch_bundles_info), alert=True)
 
-    # # frappe.msgprint(str(update_create_batch_bundles_info), alert=True)
-    #
-    # if update_create_batch_bundles_info != 1:
 
     if doc.stock_entry_type == 'Material Transfer for Manufacture':
         for item in doc.items:
-            # warehouse = item.get('t_warehouse')
             warehouse = item.get('s_warehouse')
             if warehouse:
                 batch_no = get_fifo_batch_no(item.item_code)
-                next_serial_number = generate_next_serial_number()
+                # next_serial_number = generate_next_serial_number()
+
+                # generate one serial value and reuse it
+                next_serial = generate_next_serial_number()
 
                 bundle = frappe.get_doc({
                     'doctype': 'Serial and Batch Bundle',
                     'item_code': item.item_code,
                     'qty': item.qty,
-                    'name': next_serial_number,
+                    # # 'name': next_serial_number,
+                    # 'name': next_serial,
                     'status': 'Draft',
                     'type_of_transaction': 'Outward',
                     'voucher_type': 'Stock Entry',
@@ -2018,30 +2102,35 @@ def create_serial_and_batch_bundles(doc_name, method=None):
                     bundle.insert()
                     frappe.msgprint(f'Serial and Batch Bundle created for Item Code: {item.item_code}', alert=True)
 
-                    # existing_bundle = frappe.get_doc('Serial and Batch Bundle', next_serial_number)
-                    # if not existing_bundle:
-                    #     frappe.throw(f'Serial and Batch Bundle {next_serial_number} not found.')
+                    exists_bundle = frappe.db.exists("Serial and Batch Bundle",
+                                                     {"voucher_no": doc.name, "item_code": item.item_code})
+                    if exists_bundle:
 
-                    # # Validate Bundle Creation
-                    # if not frappe.db.exists('Serial and Batch Bundle', next_serial_number):
-                    #     frappe.throw(f'Serial and Batch Bundle {next_serial_number} not found after creation.')
+                        # Map the created bundle number to the item code
+                        bundle_map[item.item_code] = bundle.name
 
-                    # Map the created bundle number to the item code
-                    bundle_map[item.item_code] = next_serial_number
+                        # Update the Stock Entry items table
+                        for se_item in doc.items:
+                            if se_item.item_code == item.item_code:
+                                if hasattr(se_item, 'serial_and_batch_bundle'):
+                                    se_item.serial_and_batch_bundle = bundle.name
+                                else:
+                                    frappe.throw(
+                                        f'Stock Entry does not have field `serial_and_batch_bundle` for Item Code: {item.item_code}'
+                                    )
 
-                    # Update the Stock Entry items table
-                    for se_item in doc.items:
-                        if se_item.item_code == item.item_code:
-                            if hasattr(se_item, 'serial_and_batch_bundle'):
-                                se_item.serial_and_batch_bundle = next_serial_number
-                            else:
-                                frappe.throw(
-                                    f'Stock Entry does not have field `serial_and_batch_bundle` for Item Code: {item.item_code}'
-                                )
-                    # doc.save()
+                        doc.save()
 
-                    # if update_create_batch_bundles_info != 1:
-                    #     frappe.db.set_value("Stock Entry", doc.name, "update_create_batch_bundles_info", 1)
+                        try:
+                            if frappe.db.has_column("tabStock Entry", "update_create_batch_bundles_info"):
+                                frappe.db.set_value("Stock Entry", doc.name, "update_create_batch_bundles_info", 1)
+                        except Exception as e:
+                            frappe.log_error(f"Failed to set update_create_batch_bundles_info on {doc.name}: {str(e)}",
+                                             "create_serial_and_batch_bundles")
+
+                        continue
+
+
 
                 except frappe.ValidationError as e:
                     frappe.throw(f'Error creating Serial and Batch Bundle for Item Code: {item.item_code}. '
@@ -2051,6 +2140,14 @@ def create_serial_and_batch_bundles(doc_name, method=None):
                 frappe.throw(f'Warehouse is missing for item {item.item_code}')
 
     return bundle_map
+
+
+
+
+
+
+
+
 def get_fifo_batch_no(item_code):
     batch_no = frappe.db.get_value('Batch',
                                    {'item': item_code},
@@ -2060,28 +2157,142 @@ def get_fifo_batch_no(item_code):
         frappe.throw(f'No available batch number for item {item_code}')
     return batch_no
 
+# # ==============================================
+
+
+
 
 def generate_next_serial_number():
-    last_bundle = frappe.get_all('Serial and Batch Bundle', fields=['name'],
-                                 order_by='name desc', limit=1)
-    if last_bundle:
-        last_serial = last_bundle[0]['name']
-        return increment_serial_number(last_serial)
-    else:
-        return 'SABB-00000001'
-
-
-def increment_serial_number(serial_number):
-    prefix = 'SABB-'
-    number_part = int(serial_number.replace(prefix, ''), 10)
-    next_number = number_part + 1
-    return prefix + str(next_number).zfill(8)
+    """Generate unique ID for Serial and Batch Bundle"""
+    return str(uuid.uuid4().hex)[:16]
 
 
 
 
+# -----------------------------------
+# def generate_next_serial_number():
+#     last_bundle = frappe.get_all('Serial and Batch Bundle', fields=['name'],
+#                                  order_by='name desc', limit=1)
+#     if last_bundle:
+#         last_serial = last_bundle[0]['name']
+#         return increment_serial_number(last_serial)
+#     else:
+#         return 'SABB-00000001'
+#
+#
+# def increment_serial_number(serial_number):
+#     prefix = 'SABB-'
+#     number_part = int(serial_number.replace(prefix, ''), 10)
+#     next_number = number_part + 1
+#     return prefix + str(next_number).zfill(8)
+# # ==============================================
 
 
+
+
+# def generate_next_serial_number():
+#     last_bundle = frappe.get_all(
+#         'Serial and Batch Bundle',
+#         filters=[['name', 'like', 'SABB-%']],
+#         fields=['name'],
+#         order_by='name desc',
+#         limit=1
+#     )
+#     if last_bundle:
+#         last_serial = last_bundle[0]['name']
+#         return increment_serial_number(last_serial)
+#     else:
+#         return 'SABB-00000001'
+#
+#
+# def increment_serial_number(serial_number):
+#     prefix = 'SABB-'
+#     if not serial_number.startswith(prefix):
+#         m = re.search(r'(\d{1,})$', serial_number)
+#         if m:
+#             number_part = int(m.group(1))
+#         else:
+#             number_part = 0
+#     else:
+#         numeric_part = serial_number[len(prefix):]
+#         m = re.search(r'(\d+)', numeric_part)
+#         if m:
+#             number_part = int(m.group(1))
+#         else:
+#             number_part = 0
+#
+#     next_number = number_part + 1
+#     return prefix + str(next_number).zfill(8)
+
+
+
+
+# ==============================================
+
+# def generate_next_serial_number():
+#     last_bundle = frappe.get_all('Serial and Batch Bundle', fields=['name'],
+#                                  order_by='name desc', limit=1)
+#     if last_bundle:
+#         last_serial = last_bundle[0]['name']
+#         return increment_serial_number(last_serial)
+#     else:
+#         return 'SABB-00000001'
+#
+#
+# def increment_serial_number(serial_number):
+#     prefix = 'SABB-'
+#     number_part = int(serial_number.replace(prefix, ''), 10)
+#     next_number = number_part + 1
+#     return prefix + str(next_number).zfill(8)
+
+
+# ==============================================
+
+# # ==============================================
+# # ==============================================
+#
+# def generate_next_serial_number():
+#     """
+#     Get the last created Serial and Batch Bundle name
+#     and return an incremented serial using increment_serial_number().
+#     If there is no existing record, return a sensible starting name.
+#     """
+#     last = frappe.db.sql("""
+#         SELECT name
+#         FROM `tabSerial and Batch Bundle`
+#         ORDER BY name DESC
+#         LIMIT 1
+#     """, as_dict=1)
+#
+#     if last and last[0].get("name"):
+#         last_name = last[0]["name"]
+#         return increment_serial_number(last_name)
+#     else:
+#         return "SABB-0001"
+#
+#
+# def increment_serial_number(serial_number: str) -> str:
+#     """
+#     Increment a serial number
+#     """
+#     if not serial_number:
+#         return "SABB-0001"
+#
+#     m = re.search(r'(\d+)$', serial_number)
+#     if m:
+#         num_str = m.group(1)
+#         prefix = serial_number[:-len(num_str)]
+#         try:
+#             num = int(num_str, 10) + 1
+#         except ValueError:
+#             return f"{serial_number}-0001"
+#         width = len(num_str)
+#         return f"{prefix}{num:0{width}d}"
+#     else:
+#         return f"{serial_number}-0001"
+#
+# # ==============================================
+# # ==============================================
 
 
 
@@ -4810,6 +5021,59 @@ def set_default_warehouses(doc, method=None):
 
 
 
+# ========================================================================
+# ========================================================================
+# =======  START  batch_scanner_input "Stock Entry"  ========
+
+
+@frappe.whitelist()
+def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None):
+    batch = frappe.get_doc("Batch", batch_no)
+    item_code = batch.item
+    item_name = batch.item_name
+    qty = 0
+    wh = None
+
+    if stock_entry_name and frappe.db.exists("Stock Entry", stock_entry_name):
+        se = frappe.get_doc("Stock Entry", stock_entry_name)
+        if se.from_warehouse:
+            wh = se.from_warehouse
+
+    if not wh:
+        wh = frappe.db.get_value(
+            "Item Default",
+            {"parent": item_code, "company": company},
+            "default_warehouse"
+        )
+
+    if not wh:
+        wh = frappe.db.get_value("Warehouse", {"company": company}, "name")
+
+    if wh:
+        qty = get_batch_qty(batch_no=batch_no, item_code=item_code, warehouse=wh)
+
+    if not qty:
+        qty = batch.get("batch_qty") or 0
+
+    return {
+        "item_code": item_code,
+        "item_name": item_name,
+        "warehouse": wh,
+        "qty": qty
+    }
+
+
+
+
+
+
+
+
+# =======  END  batch_scanner_input "Stock Entry"  ========
+# ========================================================================
+# ========================================================================
+
+
 
 
 
@@ -4822,6 +5086,13 @@ def set_default_warehouses(doc, method=None):
 
 
 
+
+
+
+
+
+# ========================================================================
+# ========================================================================
 
 
 
