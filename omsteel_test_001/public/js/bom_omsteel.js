@@ -2225,46 +2225,110 @@ erpnext.BatchPackageSelectorAA_0 = class BatchPackageSelector {
 
 
 
+
 frappe.ui.form.on('Stock Entry', {
     after_save: function (frm) {
-    if (frm.doc.docstatus === 0 && frm.doc.update_create_batch_bundles === 0 && frm.doc.stock_entry_type === 'Material Transfer for Manufacture') {
-        frappe.call({
-            method: "omsteel_test_001.omsteel_test_001.production_items_table.create_serial_and_batch_bundles",
-            args: {
-                doc_name: frm.doc.name
-            },
-            callback: function (response) {
-                if (response.message) {
-//                    frappe.msgprint(__('Serial and Batch Bundles created successfully.'));
+        if (frm.doc.docstatus === 0
+            && frm.doc.update_create_batch_bundles === 0
+            && frm.doc.stock_entry_type === 'Material Transfer for Manufacture'
+            && !frm.__creating_bundles) {
+
+            frm.__creating_bundles = true;
+
+            frappe.call({
+                method: "omsteel_test_001.omsteel_test_001.production_items_table.create_serial_and_batch_bundles",
+                args: { doc_name: frm.doc.name },
+                callback: function (response) {
+                    if (response.message) {
+                        let bundleMap = response.message;
+
+                        frm.doc.items.forEach(function(item) {
+                            if (bundleMap[item.item_code]) {
+                                item.serial_and_batch_bundle = bundleMap[item.item_code];
+                            }
+                        });
+                        frm.refresh_field('items');
+
+                        frappe.db.set_value('Stock Entry', frm.doc.name, 'update_create_batch_bundles', 1)
+                            .then(() => {
+                                frm.reload_doc();
+//                                frappe.msgprint(__('Serial and Batch Bundles created and updated successfully.'));
+
+
+                                frappe.show_alert({
+                                    message: __('Serial and Batch Bundles created and updated successfully.'),
+                                    indicator: 'green'
+                                }, 5);
 
 
 
-                    let bundleMap = response.message;
-
-                    // Update the Stock Entry Detail table
-                    frm.doc.items.forEach(function(item) {
-                        if (bundleMap[item.item_code]) {
-                            item.serial_and_batch_bundle = bundleMap[item.item_code];
-                        }
-                    });
-
-                    frm.refresh_field('items');
-
-                    frm.set_value('update_create_batch_bundles', 1);
-
-                    frm.save();
-
-//                    frappe.msgprint(__('Serial and Batch Bundles created and updated successfully.'));
-
+                                frm.__creating_bundles = false;
+                            }).catch((err) => {
+                                frappe.msgprint(__('Failed to set flag: {0}', [err.message]));
+                                frm.__creating_bundles = false;
+                            });
+                    } else {
+                        frm.__creating_bundles = false;
+                    }
+                },
+                error: function (error) {
+                    frappe.msgprint(__('Error: {0}', [error.message]));
+                    frm.__creating_bundles = false;
                 }
-            },
-            error: function (error) {
-                frappe.msgprint(__('Error: {0}', [error.message]));
-            }
-        });
+            });
         }
     }
 });
+
+
+
+
+
+
+
+////===================================================
+//
+//
+//frappe.ui.form.on('Stock Entry', {
+//    after_save: function (frm) {
+//    if (frm.doc.docstatus === 0 && frm.doc.update_create_batch_bundles === 0 && frm.doc.stock_entry_type === 'Material Transfer for Manufacture') {
+//        frappe.call({
+//            method: "omsteel_test_001.omsteel_test_001.production_items_table.create_serial_and_batch_bundles",
+//            args: {
+//                doc_name: frm.doc.name
+//            },
+//            callback: function (response) {
+//                if (response.message) {
+////                    frappe.msgprint(__('Serial and Batch Bundles created successfully.'));
+//
+//
+//
+//                    let bundleMap = response.message;
+//
+//                    // Update the Stock Entry Detail table
+//                    frm.doc.items.forEach(function(item) {
+//                        if (bundleMap[item.item_code]) {
+//                            item.serial_and_batch_bundle = bundleMap[item.item_code];
+//                        }
+//                    });
+//
+//                    frm.refresh_field('items');
+//
+//                    frm.set_value('update_create_batch_bundles', 1);
+//
+//                    frm.save();
+//
+////                    frappe.msgprint(__('Serial and Batch Bundles created and updated successfully.'));
+//
+//                }
+//            },
+//            error: function (error) {
+//                frappe.msgprint(__('Error: {0}', [error.message]));
+//            }
+//        });
+//        }
+//    }
+//});
 
 
 
@@ -6210,6 +6274,204 @@ frappe.ui.form.on('Stock Entry', {
 
 
 
+// ========================================================================
+// ========================================================================
+// =======  START batch_scanner_input "Stock Entry"  ========
+
+
+
+
+
+frappe.ui.form.on('Stock Entry', {
+    refresh: function(frm) {
+        if (frm.doc.stock_entry_type !== "Material Transfer") return;
+
+        if (!frm.custom_buttons_attached) {
+            let $field_wrapper = frm.fields_dict['batch_scanner_input'].$wrapper;
+
+            $field_wrapper.css('position', 'relative');
+
+            let scan_btn_html = `
+                <a class="btn-open no-decoration" title="Scan" id="btn_scan_batch"
+                   style="position: absolute; left: 5px; top: 70%; transform: translateY(-50%); cursor: pointer;">
+                    <svg class="icon icon-sm" aria-hidden="true">
+                        <use href="#icon-scan"></use>
+                    </svg>
+                </a>`;
+
+            $field_wrapper.append(scan_btn_html);
+
+            $field_wrapper.find('#btn_scan_batch').on('click', function() {
+                frappe.show_alert({
+                    message: "فتح مسح الباركود",
+                    indicator: 'green'
+                });
+
+                if (frm.events && frm.events.btn_add_batch_item) {
+                    frm.events.btn_add_batch_item(frm);
+                }
+            });
+
+            frm.custom_buttons_attached = true;
+        }
+    },
+
+    batch_scanner_input: function(frm) {
+        if (!frm.doc.batch_scanner_input) return;
+
+        frappe.call({
+            method: "omsteel_test_001.omsteel_test_001.production_items_table.get_batch_item_details_type_mt",
+            args: {
+                batch_no: frm.doc.batch_scanner_input,
+                company: frm.doc.company,
+                stock_entry_name: frm.doc.__islocal ? null : frm.doc.name
+            },
+            callback: function(r) {
+                if (r.message) {
+                    let data = r.message;
+
+                    frm.set_value("batch_scanner_qty", data.qty || 1);
+                    frm.set_value("batch_scanner_warehouse", data.warehouse);
+
+                    frappe.show_alert({
+                        message: `الصنف: ${data.item_code}<br>المخزن: ${data.warehouse || ''}<br>الكمية: ${data.qty}`,
+                        indicator: 'green'
+                    });
+
+                    frm.batch_scanner_item = data;
+                }
+            }
+        });
+    },
+
+    btn_add_batch_item: function(frm) {
+        if (!frm.batch_scanner_item) {
+            frappe.show_alert({message: "من فضلك امسح باركود الباتش أولاً.", indicator: 'red'});
+            return;
+        }
+
+        let child = frm.add_child("items");
+        frappe.model.set_value(child.doctype, child.name, "item_code", frm.batch_scanner_item.item_code);
+        frappe.model.set_value(child.doctype, child.name, "s_warehouse", frm.doc.batch_scanner_warehouse);
+        frappe.model.set_value(child.doctype, child.name, "qty", frm.doc.batch_scanner_qty);
+
+        frm.refresh_field("items");
+
+        frm.set_value("batch_scanner_input", "");
+        frm.set_value("batch_scanner_qty", "");
+        frm.set_value("batch_scanner_warehouse", "");
+        frm.batch_scanner_item = null;
+    }
+});
+
+
+frappe.ui.form.on('Stock Entry', {
+    validate: function(frm) {
+        if (frm.doc.stock_entry_type === "Material Transfer") {
+            let cleaned_items = frm.doc.items.filter(row => row.item_code);
+
+            if (cleaned_items.length !== frm.doc.items.length) {
+                frm.clear_table("items");
+                cleaned_items.forEach(row => {
+                    let child = frm.add_child("items");
+                    frappe.model.set_value(child.doctype, child.name, "item_code", row.item_code);
+                    frappe.model.set_value(child.doctype, child.name, "s_warehouse", row.s_warehouse);
+                    frappe.model.set_value(child.doctype, child.name, "t_warehouse", row.t_warehouse);
+                    frappe.model.set_value(child.doctype, child.name, "qty", row.qty);
+                });
+                frm.refresh_field("items");
+            }
+        }
+    }
+});
+
+
+
+
+// =======  END  batch_scanner_input "Stock Entry"   ========
+// ========================================================================
+// ========================================================================
+
+
+
+
+
+//// Hide Scan Fields in Stock Entry
+//
+//
+//
+//const HIDE_FIELDS = [
+//    "scan_barcode_section_material_transfer",
+//    "batch_scanner_input",
+//    "btn_add_batch_item",
+//    "scan_column_break_material_transfer",
+//    "batch_scanner_qty",
+//    "batch_scanner_warehouse"
+//];
+//
+//
+//function hideFields(frm) {
+//    HIDE_FIELDS.forEach(fn => {
+//        try {
+//            if (frm.fields_dict && frm.fields_dict[fn]) {
+//                frm.set_df_property(fn, "hidden", true);
+//            }
+//        } catch (e) {
+//            console.warn("Error hiding field", fn, e);
+//        }
+//    });
+//}
+//
+//frappe.ui.form.on("Stock Entry", {
+//    onload: function(frm) {
+//        hideFields(frm);
+//    },
+//
+//    refresh: function(frm) {
+//        hideFields(frm);
+//    },
+//
+//    stock_entry_type: function(frm) {
+//        hideFields(frm);
+//    }
+//});
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
 
 
 
