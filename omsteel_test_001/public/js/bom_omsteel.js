@@ -6334,7 +6334,8 @@ frappe.ui.form.on('Stock Entry', {
                 if (r.message) {
                     let data = r.message;
 
-                    frm.set_value("batch_scanner_qty", data.qty || 1);
+//                    frm.set_value("batch_scanner_qty", data.qty || 1);
+                    frm.set_value("batch_scanner_qty", data.qty || 0);
                     frm.set_value("batch_scanner_warehouse", data.warehouse);
 
                     frappe.show_alert({

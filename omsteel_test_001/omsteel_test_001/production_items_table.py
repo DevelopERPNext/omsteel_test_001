@@ -5028,6 +5028,9 @@ def set_default_warehouses(doc, method=None):
 
 @frappe.whitelist()
 def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None):
+    """
+    Return item, item_name, warehouse and qty for a batch.
+    """
     batch = frappe.get_doc("Batch", batch_no)
     item_code = batch.item
     item_name = batch.item_name
@@ -5038,22 +5041,55 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
         se = frappe.get_doc("Stock Entry", stock_entry_name)
         if se.from_warehouse:
             wh = se.from_warehouse
+            qty = get_batch_qty(batch_no=batch_no, item_code=item_code, warehouse=wh)
 
-    if not wh:
-        wh = frappe.db.get_value(
-            "Item Default",
-            {"parent": item_code, "company": company},
-            "default_warehouse"
-        )
+    if not qty or not wh:
+        warehouses_with_stock = frappe.db.sql("""
+            SELECT 
+                warehouse,
+                SUM(actual_qty) as qty
+            FROM 
+                `tabStock Ledger Entry`
+            WHERE 
+                item_code = %(item_code)s 
+                AND batch_no = %(batch_no)s
+                AND is_cancelled = 0
+                AND docstatus < 2
+            GROUP BY 
+                warehouse
+            HAVING 
+                SUM(actual_qty) > 0
+            ORDER BY 
+                SUM(actual_qty) DESC
+        """, {
+            'item_code': item_code,
+            'batch_no': batch_no
+        }, as_dict=1)
 
-    if not wh:
-        wh = frappe.db.get_value("Warehouse", {"company": company}, "name")
+        if warehouses_with_stock:
+            wh = warehouses_with_stock[0].warehouse
+            qty = warehouses_with_stock[0].qty
+        else:
+            qty = batch.get("batch_qty") or 0
 
-    if wh:
-        qty = get_batch_qty(batch_no=batch_no, item_code=item_code, warehouse=wh)
+            batch_bundle = frappe.db.sql("""
+                SELECT sbe.warehouse
+                FROM `tabSerial and Batch Entry` sbe
+                INNER JOIN `tabSerial and Batch Bundle` sbb 
+                    ON sbe.parent = sbb.name
+                WHERE sbe.batch_no = %(batch_no)s
+                    AND sbb.item_code = %(item_code)s
+                    AND sbb.docstatus = 1
+                    AND sbe.warehouse IS NOT NULL
+                ORDER BY sbb.creation DESC
+                LIMIT 1
+            """, {
+                'batch_no': batch_no,
+                'item_code': item_code
+            }, as_dict=1)
 
-    if not qty:
-        qty = batch.get("batch_qty") or 0
+            if batch_bundle and len(batch_bundle) > 0:
+                wh = batch_bundle[0].warehouse
 
     return {
         "item_code": item_code,
@@ -5062,6 +5098,47 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
         "qty": qty
     }
 
+
+# #  =======================================
+
+
+# @frappe.whitelist()
+# def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None):
+#     batch = frappe.get_doc("Batch", batch_no)
+#     item_code = batch.item
+#     item_name = batch.item_name
+#     qty = 0
+#     wh = None
+#
+#     if stock_entry_name and frappe.db.exists("Stock Entry", stock_entry_name):
+#         se = frappe.get_doc("Stock Entry", stock_entry_name)
+#         if se.from_warehouse:
+#             wh = se.from_warehouse
+#
+#     if not wh:
+#         wh = frappe.db.get_value(
+#             "Item Default",
+#             {"parent": item_code, "company": company},
+#             "default_warehouse"
+#         )
+#
+#     if not wh:
+#         wh = frappe.db.get_value("Warehouse", {"company": company}, "name")
+#
+#     if wh:
+#         qty = get_batch_qty(batch_no=batch_no, item_code=item_code, warehouse=wh)
+#
+#     if not qty:
+#         qty = batch.get("batch_qty") or 0
+#
+#     return {
+#         "item_code": item_code,
+#         "item_name": item_name,
+#         "warehouse": wh,
+#         "qty": qty
+#     }
+
+# #  =======================================
 
 
 
