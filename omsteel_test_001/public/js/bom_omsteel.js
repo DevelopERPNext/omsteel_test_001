@@ -6283,13 +6283,17 @@ frappe.ui.form.on('Stock Entry', {
 
 
 
+
+
+
+
+
 frappe.ui.form.on('Stock Entry', {
     refresh: function(frm) {
         if (frm.doc.stock_entry_type !== "Material Transfer") return;
 
         if (!frm.custom_buttons_attached) {
             let $field_wrapper = frm.fields_dict['batch_scanner_input'].$wrapper;
-
             $field_wrapper.css('position', 'relative');
 
             let scan_btn_html = `
@@ -6304,107 +6308,671 @@ frappe.ui.form.on('Stock Entry', {
 
             $field_wrapper.find('#btn_scan_batch').on('click', function() {
                 frappe.show_alert({
-                    message: "فتح مسح الباركود",
-                    indicator: 'green'
+                    message: "جاهز لمسح الباركود",
+                    indicator: 'blue'
                 });
 
-                if (frm.events && frm.events.btn_add_batch_item) {
-                    frm.events.btn_add_batch_item(frm);
-                }
+                frm.fields_dict['batch_scanner_input'].$input.focus();
             });
 
             frm.custom_buttons_attached = true;
         }
 
-
-
+        setup_batch_input_enter_key(frm);
     },
 
     batch_scanner_input: function(frm) {
-        if (!frm.doc.batch_scanner_input) return;
+        if (!frm.doc.batch_scanner_input || frm.doc.batch_scanner_input.trim() === '') return;
+        if (frm.is_processing_batch) return;
+
+        frm.is_processing_batch = true;
+        let batch_no = frm.doc.batch_scanner_input.trim();
 
         frappe.call({
             method: "omsteel_test_001.omsteel_test_001.production_items_table.get_batch_item_details_type_mt",
             args: {
-                batch_no: frm.doc.batch_scanner_input,
+                batch_no: batch_no,
                 company: frm.doc.company,
                 stock_entry_name: frm.doc.__islocal ? null : frm.doc.name
             },
+            freeze: true,
+            freeze_message: __('جاري جلب بيانات الباتش...'),
             callback: function(r) {
+                frm.is_processing_batch = false;
+
                 if (r.message) {
                     let data = r.message;
 
-//                    frm.set_value("batch_scanner_qty", data.qty || 1);
-                    frm.set_value("batch_scanner_qty", data.qty || 0);
-                    frm.set_value("batch_scanner_warehouse", data.warehouse);
+                    if (data.no_stock) {
+                        frappe.msgprint({
+                            title: __('تنبيه'),
+                            message: __('لا يوجد رصيد متاح للباتش {0}<br>الصنف: {1}', [batch_no, data.item_code]),
+                            indicator: 'orange'
+                        });
+                        frm.set_value("batch_scanner_input", "");
+                        return;
+                    }
 
-                    frappe.show_alert({
-                        message: `الصنف: ${data.item_code}<br>المخزن: ${data.warehouse || ''}<br>الكمية: ${data.qty}`,
-                        indicator: 'green'
-                    });
-
-                    frm.batch_scanner_item = data;
+                    if (data.multiple_warehouses && data.warehouses) {
+                        show_warehouse_selection_dialog(frm, data, batch_no);
+                    } else if (data.single_warehouse) {
+                        set_batch_data(frm, data, batch_no, true);
+                    } else {
+                        set_batch_data(frm, data, batch_no, false);
+                    }
                 }
+            },
+            error: function(r) {
+                frm.is_processing_batch = false;
+                frappe.msgprint(__('فشل في جلب بيانات الباتش'));
+                frm.set_value("batch_scanner_input", "");
             }
         });
     },
 
     btn_add_batch_item: function(frm) {
         if (!frm.batch_scanner_item) {
-            frappe.show_alert({message: "من فضلك امسح باركود الباتش أولاً.", indicator: 'red'});
+            frappe.show_alert({
+                message: "من فضلك امسح باركود الباتش أولاً",
+                indicator: 'red'
+            });
+            return;
+        }
+
+        if (!frm.doc.to_warehouse) {
+            frappe.msgprint(__('من فضلك حدد المخزن المستهدف (To Warehouse) أولاً'));
+            return;
+        }
+
+        let qty = frm.doc.batch_scanner_qty;
+
+        if (!qty || qty <= 0) {
+            frappe.msgprint(__('من فضلك أدخل كمية صحيحة'));
             return;
         }
 
         let child = frm.add_child("items");
+
         frappe.model.set_value(child.doctype, child.name, "item_code", frm.batch_scanner_item.item_code);
         frappe.model.set_value(child.doctype, child.name, "s_warehouse", frm.doc.batch_scanner_warehouse);
-        frappe.model.set_value(child.doctype, child.name, "qty", frm.doc.batch_scanner_qty);
-
-
-
         frappe.model.set_value(child.doctype, child.name, "t_warehouse", frm.doc.to_warehouse);
+        frappe.model.set_value(child.doctype, child.name, "qty", qty);
+        frappe.model.set_value(child.doctype, child.name, "uom", frm.batch_scanner_item.stock_uom);
 
+        frappe.model.set_value(child.doctype, child.name, "use_serial_batch_fields", 1);
+        frappe.model.set_value(child.doctype, child.name, "batch_no", frm.batch_scanner_current_batch);
 
         frm.refresh_field("items");
 
-        frm.set_value("batch_scanner_input", "");
-        frm.set_value("batch_scanner_qty", "");
-        frm.set_value("batch_scanner_warehouse", "");
-        frm.batch_scanner_item = null;
-    }
-});
+        clear_scanner_data(frm);
 
+        frappe.show_alert({
+            message: 'تم إضافة الصنف بنجاح',
+            indicator: 'green'
+        });
+    },
 
-frappe.ui.form.on('Stock Entry', {
     validate: function(frm) {
-        if (frm.doc.stock_entry_type === "Material Transfer") {
-            let cleaned_items = frm.doc.items.filter(row => row.item_code);
+        if (frm.doc.stock_entry_type !== "Material Transfer") return;
 
-            if (cleaned_items.length !== frm.doc.items.length) {
-                frm.clear_table("items");
-                cleaned_items.forEach(row => {
-                    let child = frm.add_child("items");
-                    frappe.model.set_value(child.doctype, child.name, "item_code", row.item_code);
-                    frappe.model.set_value(child.doctype, child.name, "s_warehouse", row.s_warehouse);
+        let cleaned_items = frm.doc.items.filter(row => row.item_code);
 
-                    if (row.t_warehouse) {
-                        frappe.model.set_value(child.doctype, child.name, "t_warehouse", row.t_warehouse);
-                    } else {
-                        frappe.model.set_value(child.doctype, child.name, "t_warehouse", frm.doc.to_warehouse);
+        if (cleaned_items.length !== frm.doc.items.length) {
+            frm.clear_table("items");
+            cleaned_items.forEach(row => {
+                let child = frm.add_child("items");
+                Object.keys(row).forEach(key => {
+                    if (key !== 'name' && key !== '__islocal') {
+                        frappe.model.set_value(child.doctype, child.name, key, row[key]);
                     }
-
-
-                    frappe.model.set_value(child.doctype, child.name, "qty", row.qty);
                 });
-                frm.refresh_field("items");
-            }
+            });
+            frm.refresh_field("items");
         }
+
+        clear_scanner_data(frm);
     }
 });
 
+function setup_batch_input_enter_key(frm) {
+    if (frm.fields_dict['batch_scanner_input'] && frm.fields_dict['batch_scanner_input'].$input) {
+        frm.fields_dict['batch_scanner_input'].$input.off('keypress.batch_enter');
+
+        frm.fields_dict['batch_scanner_input'].$input.on('keypress.batch_enter', function(e) {
+            if (e.which === 13 && frm.batch_scanner_item && frm.doc.batch_scanner_warehouse) {
+                e.preventDefault();
+                frm.trigger('btn_add_batch_item');
+            }
+        });
+    }
+}
+
+function show_warehouse_selection_dialog(frm, data, batch_no) {
+
+    if (frm._batch_dialog_open) return;
+        frm._batch_dialog_open = true;
+
+    let dialog = new frappe.ui.Dialog({
+        title: __('اختر المخزن'),
+        fields: [
+            {
+                fieldname: 'warehouse_info',
+                fieldtype: 'HTML',
+                options: `<div style="margin-bottom: 15px; padding: 10px; background-color: #f8f9fa; border-radius: 5px;">
+                    <strong>الصنف:</strong> ${data.item_code}<br>
+                    <strong>اسم الصنف:</strong> ${data.item_name || ''}<br>
+                    <strong>الباتش:</strong> ${batch_no}<br>
+                    <strong>وحدة القياس:</strong> ${data.stock_uom}
+                </div>`
+            },
+            {
+                fieldname: 'warehouse',
+                label: __('المخزن'),
+                fieldtype: 'Select',
+                options: data.warehouses.map(w => w.warehouse),
+                reqd: 1,
+                onchange: function() {
+                    let selected_wh = dialog.get_value('warehouse');
+                    let wh_data = data.warehouses.find(w => w.warehouse === selected_wh);
+                    if (wh_data) {
+                        dialog.set_value('available_qty', wh_data.qty);
+                        dialog.set_value('qty', wh_data.qty);
+                    }
+                }
+            },
+            {
+                fieldname: 'available_qty',
+                label: __('الكمية المتاحة'),
+                fieldtype: 'Float',
+                read_only: 1
+            },
+            {
+                fieldname: 'qty',
+                label: __('الكمية المطلوبة'),
+                fieldtype: 'Float',
+                reqd: 1
+            }
+        ],
+        primary_action_label: __('تأكيد'),
+        primary_action: function(values) {
+            let selected_wh = data.warehouses.find(w => w.warehouse === values.warehouse);
+
+            if (values.qty > selected_wh.qty) {
+                frappe.msgprint(__('الكمية المطلوبة أكبر من الكمية المتاحة'));
+                return;
+            }
+
+            let batch_data = {
+                item_code: data.item_code,
+                item_name: data.item_name,
+                warehouse: selected_wh.warehouse,
+                qty: values.qty,
+                stock_uom: data.stock_uom
+            };
+
+            set_batch_data(frm, batch_data, batch_no, false);
+            dialog.hide();
+        }
+
+    });
+
+    dialog.onhide = function() {
+        frm._batch_dialog_open = false;
+    };
 
 
-// ------------------------------------------------
+    dialog.set_value('warehouse', data.warehouses[0].warehouse);
+    dialog.set_value('available_qty', data.warehouses[0].qty);
+    dialog.set_value('qty', data.warehouses[0].qty);
+
+    dialog.show();
+}
+
+function set_batch_data(frm, data, batch_no, is_single_warehouse) {
+    frm.batch_scanner_item = data;
+    frm.batch_scanner_current_batch = batch_no;
+
+    frm.set_value("batch_scanner_qty", data.qty || 0);
+    frm.set_value("batch_scanner_warehouse", data.warehouse || '');
+
+    frappe.show_alert({
+        message: `تم مسح الباتش بنجاح<br>
+                  الصنف: ${data.item_code}<br>
+                  المخزن: ${data.warehouse || 'غير محدد'}<br>
+                  الكمية: ${data.qty || 0}<br>
+                  وحدة القياس: ${data.stock_uom}`,
+        indicator: 'green'
+    }, 5);
+
+    if (!is_single_warehouse) {
+        frm.fields_dict['batch_scanner_qty'].$input.focus();
+        frm.fields_dict['batch_scanner_qty'].$input.select();
+    }
+}
+
+function clear_scanner_data(frm) {
+    frm.set_value("batch_scanner_input", "");
+    frm.set_value("batch_scanner_qty", "");
+    frm.set_value("batch_scanner_warehouse", "");
+    frm.batch_scanner_item = null;
+    frm.batch_scanner_current_batch = null;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+//// ------------------------------------------------ a_3 ----
+//
+//
+//frappe.ui.form.on('Stock Entry', {
+//    refresh: function(frm) {
+//        if (frm.doc.stock_entry_type !== "Material Transfer") return;
+//
+////        if (!frm.doc.__islocal && frm.doc.batch_scanner_input) {
+//            frm.add_custom_button(__('Debug Batch Stock'), function() {
+//                frappe.call({
+//                    method: "omsteel_test_001.omsteel_test_001.production_items_table.debug_batch_stock",
+//                    args: {
+//                        batch_no: frm.doc.batch_scanner_input
+//                    },
+//                    callback: function(r) {
+//                        if (r.message) {
+//                            console.log("Debug Batch Stock:", r.message);
+//                            frappe.msgprint({
+//                                title: __('Batch Stock Debug'),
+//                                message: '<pre>' + JSON.stringify(r.message, null, 2) + '</pre>',
+//                                wide: true
+//                            });
+//                        }
+//                    }
+//                });
+//            }, __('Tools'));
+////        }
+//
+//        if (!frm.custom_buttons_attached) {
+//            let $field_wrapper = frm.fields_dict['batch_scanner_input'].$wrapper;
+//            $field_wrapper.css('position', 'relative');
+//
+//            let scan_btn_html = `
+//                <a class="btn-open no-decoration" title="Scan" id="btn_scan_batch"
+//                   style="position: absolute; left: 5px; top: 70%; transform: translateY(-50%); cursor: pointer;">
+//                    <svg class="icon icon-sm" aria-hidden="true">
+//                        <use href="#icon-scan"></use>
+//                    </svg>
+//                </a>`;
+//
+//            $field_wrapper.append(scan_btn_html);
+//
+//            $field_wrapper.find('#btn_scan_batch').on('click', function() {
+//                frappe.show_alert({
+//                    message: "جاهز لمسح الباركود",
+//                    indicator: 'blue'
+//                });
+//
+//                frm.fields_dict['batch_scanner_input'].$input.focus();
+//            });
+//
+//            frm.custom_buttons_attached = true;
+//        }
+//    },
+//
+//    batch_scanner_input: function(frm) {
+//        if (!frm.doc.batch_scanner_input || frm.doc.batch_scanner_input.trim() === '') return;
+//
+//        let batch_no = frm.doc.batch_scanner_input.trim();
+//
+//        frappe.call({
+//            method: "omsteel_test_001.omsteel_test_001.production_items_table.get_batch_item_details_type_mt",
+//            args: {
+//                batch_no: batch_no,
+//                company: frm.doc.company,
+//                stock_entry_name: frm.doc.__islocal ? null : frm.doc.name
+//            },
+//            freeze: true,
+//            freeze_message: __('جاري جلب بيانات الباتش...'),
+//            callback: function(r) {
+//                if (r.message) {
+//                    let data = r.message;
+//
+//                    if (data.no_stock) {
+//                        frappe.msgprint({
+//                            title: __('تنبيه'),
+//                            message: __('لا يوجد رصيد متاح للباتش {0}<br>الصنف: {1}', [batch_no, data.item_code]),
+//                            indicator: 'orange'
+//                        });
+//                        frm.set_value("batch_scanner_input", "");
+//                        return;
+//                    }
+//
+//                    if (data.multiple_warehouses && data.warehouses) {
+//                        show_warehouse_selection_dialog(frm, data, batch_no);
+//                    } else {
+//                        set_batch_data(frm, data, batch_no);
+//                    }
+//                }
+//            },
+//            error: function(r) {
+//                frappe.msgprint(__('فشل في جلب بيانات الباتش'));
+//                frm.set_value("batch_scanner_input", "");
+//            }
+//        });
+//    },
+//
+//    btn_add_batch_item: function(frm) {
+//        if (!frm.batch_scanner_item) {
+//            frappe.show_alert({
+//                message: "من فضلك امسح باركود الباتش أولاً",
+//                indicator: 'red'
+//            });
+//            return;
+//        }
+//
+//        if (!frm.doc.to_warehouse) {
+//            frappe.msgprint(__('من فضلك حدد المخزن المستهدف (To Warehouse) أولاً'));
+//            return;
+//        }
+//
+//        let child = frm.add_child("items");
+//
+//        frappe.model.set_value(child.doctype, child.name, "item_code", frm.batch_scanner_item.item_code);
+//        frappe.model.set_value(child.doctype, child.name, "s_warehouse", frm.doc.batch_scanner_warehouse);
+//        frappe.model.set_value(child.doctype, child.name, "t_warehouse", frm.doc.to_warehouse);
+//        frappe.model.set_value(child.doctype, child.name, "qty", frm.doc.batch_scanner_qty);
+//        frappe.model.set_value(child.doctype, child.name, "uom", frm.batch_scanner_item.stock_uom);
+//
+//        frappe.model.set_value(child.doctype, child.name, "use_serial_batch_fields", 1);
+//        frappe.model.set_value(child.doctype, child.name, "batch_no", frm.batch_scanner_current_batch);
+//
+//        frm.refresh_field("items");
+//
+//        clear_scanner_data(frm);
+//
+//        frappe.show_alert({
+//            message: 'تم إضافة الصنف بنجاح',
+//            indicator: 'green'
+//        });
+//    },
+//
+//    validate: function(frm) {
+//        if (frm.doc.stock_entry_type !== "Material Transfer") return;
+//
+//        let cleaned_items = frm.doc.items.filter(row => row.item_code);
+//
+//        if (cleaned_items.length !== frm.doc.items.length) {
+//            frm.clear_table("items");
+//            cleaned_items.forEach(row => {
+//                let child = frm.add_child("items");
+//                Object.keys(row).forEach(key => {
+//                    if (key !== 'name' && key !== '__islocal') {
+//                        frappe.model.set_value(child.doctype, child.name, key, row[key]);
+//                    }
+//                });
+//            });
+//            frm.refresh_field("items");
+//        }
+//
+//        clear_scanner_data(frm);
+//    }
+//});
+//
+//
+//
+//// Helper
+//
+//
+//function show_warehouse_selection_dialog(frm, data, batch_no) {
+//    let dialog = new frappe.ui.Dialog({
+//        title: __('اختر المخزن'),
+//        fields: [
+//            {
+//                fieldname: 'warehouse_info',
+//                fieldtype: 'HTML',
+//                options: `<div style="margin-bottom: 15px; padding: 10px; background-color: #f8f9fa; border-radius: 5px;">
+//                    <strong>الصنف:</strong> ${data.item_code}<br>
+//                    <strong>اسم الصنف:</strong> ${data.item_name || ''}<br>
+//                    <strong>الباتش:</strong> ${batch_no}<br>
+//                    <strong>وحدة القياس:</strong> ${data.stock_uom}
+//                </div>`
+//            },
+//            {
+//                fieldname: 'warehouse',
+//                label: __('المخزن'),
+//                fieldtype: 'Select',
+//                options: data.warehouses.map(w => w.warehouse),
+//                reqd: 1,
+//                onchange: function() {
+//                    let selected_wh = dialog.get_value('warehouse');
+//                    let wh_data = data.warehouses.find(w => w.warehouse === selected_wh);
+//                    if (wh_data) {
+//                        dialog.set_value('qty', wh_data.qty);
+//                    }
+//                }
+//            },
+//            {
+//                fieldname: 'qty',
+//                label: __('الكمية المتاحة'),
+//                fieldtype: 'Float',
+//                read_only: 1
+//            }
+//        ],
+//        primary_action_label: __('تأكيد'),
+//        primary_action: function(values) {
+//            let selected_wh = data.warehouses.find(w => w.warehouse === values.warehouse);
+//
+//            let batch_data = {
+//                item_code: data.item_code,
+//                item_name: data.item_name,
+//                warehouse: selected_wh.warehouse,
+//                qty: selected_wh.qty,
+//                stock_uom: data.stock_uom
+//            };
+//
+//            set_batch_data(frm, batch_data, batch_no);
+//            dialog.hide();
+//        }
+//    });
+//
+//    dialog.set_value('warehouse', data.warehouses[0].warehouse);
+//    dialog.set_value('qty', data.warehouses[0].qty);
+//
+//    dialog.show();
+//}
+//
+//function set_batch_data(frm, data, batch_no) {
+//    frm.batch_scanner_item = data;
+//    frm.batch_scanner_current_batch = batch_no;
+//
+//    frm.set_value("batch_scanner_qty", data.qty || 0);
+//    frm.set_value("batch_scanner_warehouse", data.warehouse || '');
+//
+//    frappe.show_alert({
+//        message: `تم مسح الباتش بنجاح<br>
+//                  الصنف: ${data.item_code}<br>
+//                  المخزن: ${data.warehouse || 'غير محدد'}<br>
+//                  الكمية: ${data.qty || 0}<br>
+//                  وحدة القياس: ${data.stock_uom}`,
+//        indicator: 'green'
+//    }, 5);
+//
+//    if (data.warehouse && data.qty > 0 && frm.doc.to_warehouse) {
+//        setTimeout(() => {
+//            frm.trigger('btn_add_batch_item');
+//        }, 500);
+//    }
+//}
+//
+//function clear_scanner_data(frm) {
+//    frm.set_value("batch_scanner_input", "");
+//    frm.set_value("batch_scanner_qty", "");
+//    frm.set_value("batch_scanner_warehouse", "");
+//    frm.batch_scanner_item = null;
+//    frm.batch_scanner_current_batch = null;
+//}
+
+
+
+
+
+
+
+
+
+
+
+//// ------------------------------------------------ a_2 ----
+//
+//
+//frappe.ui.form.on('Stock Entry', {
+//    refresh: function(frm) {
+//        if (frm.doc.stock_entry_type !== "Material Transfer") return;
+//
+//        if (!frm.custom_buttons_attached) {
+//            let $field_wrapper = frm.fields_dict['batch_scanner_input'].$wrapper;
+//
+//            $field_wrapper.css('position', 'relative');
+//
+//            let scan_btn_html = `
+//                <a class="btn-open no-decoration" title="Scan" id="btn_scan_batch"
+//                   style="position: absolute; left: 5px; top: 70%; transform: translateY(-50%); cursor: pointer;">
+//                    <svg class="icon icon-sm" aria-hidden="true">
+//                        <use href="#icon-scan"></use>
+//                    </svg>
+//                </a>`;
+//
+//            $field_wrapper.append(scan_btn_html);
+//
+//            $field_wrapper.find('#btn_scan_batch').on('click', function() {
+//                frappe.show_alert({
+//                    message: "فتح مسح الباركود",
+//                    indicator: 'green'
+//                });
+//
+//                if (frm.events && frm.events.btn_add_batch_item) {
+//                    frm.events.btn_add_batch_item(frm);
+//                }
+//            });
+//
+//            frm.custom_buttons_attached = true;
+//        }
+//
+//
+//
+//    },
+//
+//    batch_scanner_input: function(frm) {
+//        if (!frm.doc.batch_scanner_input) return;
+//
+//        frappe.call({
+//            method: "omsteel_test_001.omsteel_test_001.production_items_table.get_batch_item_details_type_mt",
+//            args: {
+//                batch_no: frm.doc.batch_scanner_input,
+//                company: frm.doc.company,
+//                stock_entry_name: frm.doc.__islocal ? null : frm.doc.name
+//            },
+//            callback: function(r) {
+//                if (r.message) {
+//                    let data = r.message;
+//
+////                    frm.set_value("batch_scanner_qty", data.qty || 1);
+//                    frm.set_value("batch_scanner_qty", data.qty || 0);
+//                    frm.set_value("batch_scanner_warehouse", data.warehouse);
+//
+//                    frappe.show_alert({
+//                        message: `الصنف: ${data.item_code}<br>المخزن: ${data.warehouse || ''}<br>الكمية: ${data.qty}<br>وحدة القياس: ${data.stock_uom}`,
+//                        indicator: 'green'
+//                    });
+//
+//                    frm.batch_scanner_item = data;
+//                }
+//            }
+//        });
+//    },
+//
+//    btn_add_batch_item: function(frm) {
+//        if (!frm.batch_scanner_item) {
+//            frappe.show_alert({message: "من فضلك امسح باركود الباتش أولاً.", indicator: 'red'});
+//            return;
+//        }
+//
+//        let child = frm.add_child("items");
+//        frappe.model.set_value(child.doctype, child.name, "item_code", frm.batch_scanner_item.item_code);
+//        frappe.model.set_value(child.doctype, child.name, "s_warehouse", frm.doc.batch_scanner_warehouse);
+//        frappe.model.set_value(child.doctype, child.name, "qty", frm.doc.batch_scanner_qty);
+//
+//
+//        frappe.model.set_value(child.doctype, child.name, "use_serial_batch_fields", 1);
+//        frappe.model.set_value(child.doctype, child.name, "batch_no", frm.doc.batch_scanner_input);
+//        frappe.model.set_value(child.doctype, child.name, "uom", data.stock_uom);
+//
+//
+//
+//        frappe.model.set_value(child.doctype, child.name, "t_warehouse", frm.doc.to_warehouse);
+//
+//
+//        frm.refresh_field("items");
+//
+//        frm.set_value("batch_scanner_input", "");
+//        frm.set_value("batch_scanner_qty", "");
+//        frm.set_value("batch_scanner_warehouse", "");
+//        frm.batch_scanner_item = null;
+//    }
+//});
+//
+//
+//frappe.ui.form.on('Stock Entry', {
+//    validate: function(frm) {
+//        if (frm.doc.stock_entry_type === "Material Transfer") {
+//            let cleaned_items = frm.doc.items.filter(row => row.item_code);
+//
+//            if (cleaned_items.length !== frm.doc.items.length) {
+//                frm.clear_table("items");
+//                cleaned_items.forEach(row => {
+//                    let child = frm.add_child("items");
+//                    frappe.model.set_value(child.doctype, child.name, "item_code", row.item_code);
+//                    frappe.model.set_value(child.doctype, child.name, "s_warehouse", row.s_warehouse);
+//
+//
+//                    if (row.t_warehouse) {
+//                        frappe.model.set_value(child.doctype, child.name, "t_warehouse", row.t_warehouse);
+//                    } else {
+//                        frappe.model.set_value(child.doctype, child.name, "t_warehouse", frm.doc.to_warehouse);
+//                    }
+//
+//
+//                    frappe.model.set_value(child.doctype, child.name, "qty", row.qty);
+//                });
+//                frm.refresh_field("items");
+//
+//
+//
+//                frm.set_value("batch_scanner_input", "");
+//                frm.set_value("batch_scanner_qty", "");
+//                frm.set_value("batch_scanner_warehouse", "");
+//                frm.batch_scanner_item = null;
+//
+//            }
+//        }
+//    }
+//});
+//
+//
+//
+//
+//
+//
+//
+//
+//// ------------------------------------------------
 
 //frappe.ui.form.on('Stock Entry', {
 //    refresh: function(frm) {
