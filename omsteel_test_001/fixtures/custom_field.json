@@ -426,5 +426,19 @@
    "insert_after": "batch_scanner_qty",
    "depends_on": "eval:doc.stock_entry_type=='Material Transfer'",
    "sync_on_migrate": 1
- }
+ },
+  {
+  "doctype": "Custom Field",
+  "dt": "Stock Entry Detail",
+  "module": "Omsteel Test 001",
+  "name": "stock_entry_batch_update_version",
+  "fieldname": "stock_entry_batch_update_version",
+  "fieldtype": "Check",
+  "label": "Stock Entry Batch Update Version",
+  "insert_after": "serial_and_batch_bundle",
+  "default": 0,
+  "allow_on_submit": 0,
+  "read_only": 1,
+  "sync_on_migrate": 1
+  }
 ]

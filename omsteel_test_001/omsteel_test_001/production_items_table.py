@@ -4881,6 +4881,13 @@ def update_production_items_qty_uom_piece_meter(doc, method=None):
 
 @frappe.whitelist()
 def create_batches_for_stock_entry(docname):
+    """
+    Creates or updates batches for finished and scrap items in Stock Entry (Manufacture).
+    - Creates new batch only if item is finished or scrap item
+    - Updates batch version if quantity changed (e.g., batch_v1,)
+    - Leaves existing bundles unchanged if no quantity change
+    - Sets stock_entry_batch_update_version flag when version is updated
+    """
     doc = frappe.get_doc("Stock Entry", docname)
 
     if doc.docstatus != 0 or doc.stock_entry_type != "Manufacture" or not doc.get("bom_check"):
@@ -4889,76 +4896,183 @@ def create_batches_for_stock_entry(docname):
     updated = False
 
     for row in doc.items:
-
         if not row.is_finished_item and not row.is_scrap_item:
             continue
 
-        if row.is_finished_item or row.is_scrap_item:
+        qty_changed = row.get("change_qty_a_010") == True
 
-            timestamp = now_datetime().strftime("%Y%m%d%H%M%S")
+        if not qty_changed and row.serial_and_batch_bundle:
+            continue
 
-            batch_id = f"{row.item_code}-{timestamp}-{row.idx}"
+        timestamp = now_datetime().strftime("%Y%m%d%H%M%S")
+        base_batch_id = f"{row.item_code}-{timestamp}-{row.idx}"
 
-            if not frappe.db.exists("Batch", batch_id):
-                batch = frappe.new_doc("Batch")
-                batch.item = row.item_code
-                batch.manufacturing_date = nowdate()
-                batch.batch_id = batch_id
-                batch.reference_doctype = "Stock Entry"
-                batch.reference_name = doc.name
-                batch.save()
+        is_version_update = False
+
+        if qty_changed and row.serial_and_batch_bundle:
+            existing_bundle = frappe.get_doc("Serial and Batch Bundle", row.serial_and_batch_bundle)
+            if existing_bundle.entries:
+                old_batch_name = existing_bundle.entries[0].batch_no
+
+                if "_v" in old_batch_name:
+                    base_name, version = old_batch_name.rsplit("_v", 1)
+                    try:
+                        new_version = int(version) + 1
+                        batch_id = f"{base_name}_v{new_version}"
+                        is_version_update = True
+                    except ValueError:
+                        batch_id = f"{old_batch_name}_v1"
+                        is_version_update = True
+                else:
+                    batch_id = f"{old_batch_name}_v1"
+                    is_version_update = True
             else:
-                batch = frappe.get_doc("Batch", batch_id)
+                batch_id = f"{base_batch_id}_v1"
+                is_version_update = True
+        else:
+            batch_id = base_batch_id
+
+        if not frappe.db.exists("Batch", batch_id):
+            batch = frappe.new_doc("Batch")
+            batch.item = row.item_code
+            batch.manufacturing_date = nowdate()
+            batch.batch_id = batch_id
+            batch.reference_doctype = "Stock Entry"
+            batch.reference_name = doc.name
+            batch.insert(ignore_permissions=True)
+        else:
+            batch = frappe.get_doc("Batch", batch_id)
+
+        bundle = frappe.new_doc("Serial and Batch Bundle")
+        bundle.item_code = row.item_code
+        bundle.type_of_transaction = "Inward"
+        bundle.voucher_type = "Stock Entry"
+        bundle.reference_doctype = "Stock Entry"
+        bundle.reference_name = doc.name
+        bundle.company = doc.company
+        bundle.warehouse = row.t_warehouse
+
+        bundle.append("entries", {
+            "batch_no": batch.name,
+            "qty": row.qty,
+            "warehouse": row.t_warehouse
+        })
+
+        bundle.insert(ignore_permissions=True)
+
+        row.serial_and_batch_bundle = bundle.name
+
+        if qty_changed:
+            row.change_qty_a_010 = False
+            if is_version_update:
+                row.stock_entry_batch_update_version = 1
+            else:
+                row.stock_entry_batch_update_version = 0
+        else:
+            row.stock_entry_batch_update_version = 0
+
+            # frappe.db.set_value("Stock Entry Detail", row.name, "stock_entry_batch_update_version", 1)
 
 
-            # # ✅ Batch
-            # batch = frappe.new_doc("Batch")
-            # batch.item = row.item_code
-            # batch.manufacturing_date = nowdate()
-            # batch.batch_id = f"{row.item_code}-{timestamp}"
-            # batch.reference_doctype = "Stock Entry"
-            # batch.reference_name = doc.name
-            # batch.save()
 
 
-            # options = frappe.get_meta("Serial and Batch Bundle").get_field("type_of_transaction").options
-            # frappe.msgprint(options)
-
-
-            # ✅ Serial and Batch Bundle
-            bundle = frappe.new_doc("Serial and Batch Bundle")
-            bundle.item_code = row.item_code
-            bundle.type_of_transaction = "Inward"
-            bundle.voucher_type = "Stock Entry"
-
-            bundle.reference_doctype = "Stock Entry"
-            bundle.reference_name = doc.name
-            bundle.company = doc.company
-
-            # warehouse = row.t_warehouse or row.s_warehouse or doc.fg_warehouse
-            bundle.warehouse = row.t_warehouse
-
-            # frappe.throw(str(warehouse))
-
-            bundle.append("entries", {
-                "batch_no": batch.name,
-                "qty": row.qty,
-                "warehouse": bundle.warehouse
-            })
-
-            bundle.save()
-
-            row.serial_and_batch_bundle = bundle.name
-
-            updated = True
+        updated = True
 
     if updated:
-        doc.save()
+        doc.save(ignore_permissions=True)
+        # frappe.msgprint(f"تم تحديث الباتشات بنجاح لـ {doc.name}")
         return True
     else:
-        frappe.throw("No items matched finished or scrap item condition.")
-        
+        # frappe.msgprint("لا توجد عناصر تحتاج إلى تحديث")
+        return False
 
+
+
+
+# ===================================================
+
+#
+#
+# @frappe.whitelist()
+# def create_batches_for_stock_entry(docname):
+#     doc = frappe.get_doc("Stock Entry", docname)
+#
+#     if doc.docstatus != 0 or doc.stock_entry_type != "Manufacture" or not doc.get("bom_check"):
+#         frappe.throw("Invalid stock entry state.")
+#
+#     updated = False
+#
+#     for row in doc.items:
+#
+#         if not row.is_finished_item and not row.is_scrap_item:
+#             continue
+#
+#         if row.is_finished_item or row.is_scrap_item:
+#
+#             timestamp = now_datetime().strftime("%Y%m%d%H%M%S")
+#
+#             batch_id = f"{row.item_code}-{timestamp}-{row.idx}"
+#
+#             if not frappe.db.exists("Batch", batch_id):
+#                 batch = frappe.new_doc("Batch")
+#                 batch.item = row.item_code
+#                 batch.manufacturing_date = nowdate()
+#                 batch.batch_id = batch_id
+#                 batch.reference_doctype = "Stock Entry"
+#                 batch.reference_name = doc.name
+#                 batch.save()
+#             else:
+#                 batch = frappe.get_doc("Batch", batch_id)
+#
+#
+#             # # ✅ Batch
+#             # batch = frappe.new_doc("Batch")
+#             # batch.item = row.item_code
+#             # batch.manufacturing_date = nowdate()
+#             # batch.batch_id = f"{row.item_code}-{timestamp}"
+#             # batch.reference_doctype = "Stock Entry"
+#             # batch.reference_name = doc.name
+#             # batch.save()
+#
+#
+#             # options = frappe.get_meta("Serial and Batch Bundle").get_field("type_of_transaction").options
+#             # frappe.msgprint(options)
+#
+#
+#             # ✅ Serial and Batch Bundle
+#             bundle = frappe.new_doc("Serial and Batch Bundle")
+#             bundle.item_code = row.item_code
+#             bundle.type_of_transaction = "Inward"
+#             bundle.voucher_type = "Stock Entry"
+#
+#             bundle.reference_doctype = "Stock Entry"
+#             bundle.reference_name = doc.name
+#             bundle.company = doc.company
+#
+#             # warehouse = row.t_warehouse or row.s_warehouse or doc.fg_warehouse
+#             bundle.warehouse = row.t_warehouse
+#
+#             # frappe.throw(str(warehouse))
+#
+#             bundle.append("entries", {
+#                 "batch_no": batch.name,
+#                 "qty": row.qty,
+#                 "warehouse": bundle.warehouse
+#             })
+#
+#             bundle.save()
+#
+#             row.serial_and_batch_bundle = bundle.name
+#
+#             updated = True
+#
+#     if updated:
+#         doc.save()
+#         return True
+#     else:
+#         frappe.throw("No items matched finished or scrap item condition.")
+#
+#
 
 
 
