@@ -5696,6 +5696,432 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
 
 
 
+# ========================================================================
+# ========================================================================
+
+
+
+
+
+
+
+# ========================================================================
+# ========================================================================
+
+
+
+
+
+
+
+
+# ========================================================================
+# ========================================================================
+# =======  START  Material Transfer for Manufacture  "Stock Entry" Update "material_transfer_for_manufacture_khattab_a_01" ========
+
+
+
+
+
+# @frappe.whitelist()
+def update_work_order_material_transfer(doc, method=None):
+    """
+    - This function is called when submitting
+        a Stock Entry of type "Material Transfer for Manufacture."
+
+    - It searches for Serial and Batch Bundles of type "Inward"
+        linked to this Stock Entry and updates
+        the 'material_transfer_for_manufacture_khattab_a_01_a' table in the linked Work Order.
+    """
+
+    # if doc.stock_entry_type != "نقل المواد لتصنيع":
+    if doc.stock_entry_type != "Material Transfer for Manufacture":
+        return
+
+    if not doc.work_order:
+        return
+
+    try:
+        work_order = frappe.get_doc("Work Order", doc.work_order)
+
+        batch_data_list = []
+
+        inward_bundles = frappe.get_all(
+            "Serial and Batch Bundle",
+            filters={
+                "voucher_type": "Stock Entry",
+                "voucher_no": doc.name,
+                "type_of_transaction": "Inward",
+                "docstatus": ["<", 2]
+            },
+            fields=["name", "warehouse"]
+        )
+
+
+        # frappe.msgprint("--------------------------")
+        # frappe.msgprint(str(inward_bundles))
+        # frappe.msgprint("--------------------------")
+
+
+        if not inward_bundles:
+            frappe.msgprint(
+                _("تنبيه: لم يتم العثور على Serial and Batch Bundle من نوع 'نحو الداخل' مرتبط بهذا Stock Entry"),
+                alert=True,
+                indicator="orange"
+            )
+            return
+
+        for bundle_info in inward_bundles:
+            try:
+                batch_bundle = frappe.get_doc("Serial and Batch Bundle", bundle_info.name)
+
+                for entry in batch_bundle.entries:
+                    if entry.batch_no and entry.qty:
+                        batch_data = {
+                            "batch_no_a": entry.batch_no,
+                            "qty_a": entry.qty,
+                            "warehouse_a": batch_bundle.warehouse,
+                            "naming_series_a": batch_bundle.name
+                        }
+                        batch_data_list.append(batch_data)
+
+            except frappe.DoesNotExistError:
+                frappe.log_error(
+                    f"Serial and Batch Bundle {bundle_info.name} not found",
+                    "Material Transfer Tracking Error"
+                )
+                continue
+
+        if batch_data_list:
+
+            for batch_data in batch_data_list:
+                work_order.append("material_transfer_for_manufacture_khattab_a_01_a", batch_data)
+
+            work_order.flags.ignore_permissions = True
+            work_order.flags.ignore_validate_update_after_submit = True
+            work_order.save()
+
+            frappe.msgprint(
+                _("تم تحديث بيانات نقل المواد في أمر العمل {0} - تم إضافة {1} صف").format(
+                    work_order.name,
+                    len(batch_data_list)
+                ),
+                alert=True,
+                indicator="green"
+            )
+        else:
+            frappe.msgprint(
+                _("تنبيه: لم يتم العثور على بيانات batch في Serial and Batch Bundles"),
+                alert=True,
+                indicator="orange"
+            )
+
+    except Exception as e:
+        frappe.log_error(
+            message=frappe.get_traceback(),
+            title=f"Error updating Work Order {doc.work_order} from Stock Entry {doc.name}"
+        )
+        frappe.throw(
+            _("حدث خطأ أثناء تحديث أمر العمل: {0}").format(str(e))
+        )
+
+
+
+
+
+
+
+
+
+# =======  END  Material Transfer for Manufacture  "Stock Entry" Update "material_transfer_for_manufacture_khattab_a_01" ==========
+# ========================================================================
+# ========================================================================
+
+
+
+
+
+
+
+
+# ========================================================================
+# ========================================================================
+# =======  START  Manufacture  "Stock Entry" Update "manufacture_khattab_a_01_a" ==========
+
+
+
+
+
+
+
+@frappe.whitelist()
+def create_outward_batch_bundle_for_manufacture(doc, method=None):
+    """
+    Called when submitting Stock Entry of type "Manufacture"
+
+    Steps:
+    1. Get batches from Work Order's material_transfer table
+    2. Aggregate by (batch_no + warehouse + item_code)
+    3. Match with Stock Entry items (excluding finished/scrap)
+    4. Create Outward Serial and Batch Bundles
+    5. Move consumed batches to manufacture table
+    6. Remove consumed batches from material_transfer table
+    """
+    if doc.stock_entry_type != "Manufacture":
+        return
+
+    if not doc.work_order:
+        return
+
+    try:
+        work_order = frappe.get_doc("Work Order", doc.work_order)
+
+        if not work_order.material_transfer_for_manufacture_khattab_a_01_a:
+            frappe.msgprint(
+                _("تنبيه: لا توجد بيانات نقل مواد في أمر العمل {0}").format(work_order.name),
+                alert=True,
+                indicator="orange"
+            )
+            return
+
+        available_batches = {}
+
+        for transfer_row in work_order.material_transfer_for_manufacture_khattab_a_01_a:
+            batch_no = transfer_row.batch_no_a
+            qty = transfer_row.qty_a
+            warehouse = transfer_row.warehouse_a
+
+            if not (batch_no and qty and warehouse):
+                continue
+
+            try:
+                qty = float(qty)
+            except (ValueError, TypeError):
+                frappe.log_error(
+                    f"Invalid quantity '{qty}' for batch {batch_no}",
+                    "Manufacture Batch Tracking"
+                )
+                continue
+
+            item_code = frappe.db.get_value("Batch", batch_no, "item")
+
+            if not item_code:
+                frappe.log_error(
+                    f"Cannot find item_code for batch {batch_no}",
+                    "Manufacture Batch Tracking"
+                )
+                continue
+
+            key = f"{batch_no}_{warehouse}_{item_code}"
+
+            if key not in available_batches:
+                available_batches[key] = {
+                    "batch_no": batch_no,
+                    "warehouse": warehouse,
+                    "item_code": item_code,
+                    "available_qty": 0,
+                    "naming_series": transfer_row.naming_series_a
+                }
+
+            available_batches[key]["available_qty"] += qty
+
+        consumed_batches = {}
+
+        for item_row in doc.items:
+            if item_row.is_finished_item or item_row.is_scrap_item:
+                continue
+
+            item_code = item_row.item_code
+            warehouse = item_row.s_warehouse
+            required_qty = float(item_row.qty or 0)
+
+            for key, batch_data in available_batches.items():
+                if (batch_data["item_code"] == item_code and
+                        batch_data["warehouse"] == warehouse and
+                        required_qty > 0):
+
+                    batch_no = batch_data["batch_no"]
+                    available_qty = batch_data["available_qty"]
+
+                    qty_to_consume = min(required_qty, available_qty)
+
+                    if qty_to_consume > 0:
+                        consumed_key = f"{batch_no}_{warehouse}_{item_code}"
+
+                        if consumed_key not in consumed_batches:
+                            consumed_batches[consumed_key] = {
+                                "batch_no": batch_no,
+                                "warehouse": warehouse,
+                                "item_code": item_code,
+                                "consumed_qty": 0,
+                                "naming_series": batch_data["naming_series"]
+                            }
+
+                        consumed_batches[consumed_key]["consumed_qty"] += qty_to_consume
+                        required_qty -= qty_to_consume
+                        available_batches[key]["available_qty"] -= qty_to_consume
+
+        if not consumed_batches:
+            frappe.msgprint(
+                _("تنبيه: لا توجد batches مطابقة للاستهلاك"),
+                alert=True,
+                indicator="orange"
+            )
+            return
+
+        items_with_bundles = {}
+
+        for key, batch_data in consumed_batches.items():
+            item_code = batch_data["item_code"]
+            warehouse = batch_data["warehouse"]
+
+            item_key = f"{item_code}_{warehouse}"
+
+            if item_key not in items_with_bundles:
+                bundle = frappe.new_doc("Serial and Batch Bundle")
+                bundle.item_code = item_code
+                bundle.warehouse = warehouse
+                bundle.type_of_transaction = "Outward"
+                bundle.voucher_type = "Stock Entry"
+                bundle.voucher_no = doc.name
+                bundle.company = doc.company
+
+                items_with_bundles[item_key] = bundle
+
+            bundle = items_with_bundles[item_key]
+            bundle.append("entries", {
+                "batch_no": batch_data["batch_no"],
+                "qty": batch_data["consumed_qty"],
+                "warehouse": warehouse
+            })
+
+        bundles_created = 0
+
+        for item_key, bundle in items_with_bundles.items():
+            bundle.insert()
+            bundles_created += 1
+
+            item_code, warehouse = item_key.split("_", 1)
+
+            for item_row in doc.items:
+                if (item_row.item_code == item_code and
+                        item_row.s_warehouse == warehouse and
+                        not item_row.is_finished_item and
+                        not item_row.is_scrap_item):
+                    item_row.serial_and_batch_bundle = bundle.name
+                    break
+
+        doc.flags.ignore_validate_update_after_submit = True
+        doc.save()
+
+        for key, batch_data in consumed_batches.items():
+            work_order.append("manufacture_khattab_a_01_a", {
+                "batch_no_a": batch_data["batch_no"],
+                "qty_a": batch_data["consumed_qty"],
+                "warehouse_a": batch_data["warehouse"],
+                "naming_series_a": batch_data["naming_series"]
+            })
+
+        rows_to_keep = []
+        rows_removed = 0
+        rows_updated = 0
+
+        for row in work_order.material_transfer_for_manufacture_khattab_a_01_a:
+            batch_no = row.batch_no_a
+            warehouse = row.warehouse_a
+            qty = row.qty_a
+
+            try:
+                qty = float(qty)
+            except (ValueError, TypeError):
+                rows_to_keep.append(row)
+                continue
+
+            item_code = frappe.db.get_value("Batch", batch_no, "item")
+
+            if not item_code:
+                rows_to_keep.append(row)
+                continue
+
+            consumed_key = f"{batch_no}_{warehouse}_{item_code}"
+
+            if consumed_key in consumed_batches:
+                consumed_qty = consumed_batches[consumed_key]["consumed_qty"]
+
+                if qty > consumed_qty:
+                    row.qty_a = qty - consumed_qty
+                    rows_to_keep.append(row)
+                    rows_updated += 1
+                else:
+                    rows_removed += 1
+            else:
+                rows_to_keep.append(row)
+
+        work_order.material_transfer_for_manufacture_khattab_a_01_a = []
+
+        for row_data in rows_to_keep:
+            work_order.append("material_transfer_for_manufacture_khattab_a_01_a", {
+                "batch_no_a": row_data.batch_no_a,
+                "qty_a": row_data.qty_a,
+                "warehouse_a": row_data.warehouse_a,
+                "naming_series_a": row_data.naming_series_a
+            })
+
+        work_order.flags.ignore_permissions = True
+        work_order.flags.ignore_validate_update_after_submit = True
+        work_order.save()
+
+        frappe.msgprint(
+            _("<b>تم بنجاح:</b><br>"
+              "✓ إنشاء {0} Serial and Batch Bundle من نوع Outward<br>"
+              "✓ نقل {1} batch(es) إلى جدول Manufacture<br>"
+              "✓ حذف {2} صف من جدول Material Transfer<br>"
+              "✓ تحديث {3} صف في جدول Material Transfer<br>"
+              "→ الصفوف المتبقية: {4}").format(
+                bundles_created,
+                len(consumed_batches),
+                rows_removed,
+                rows_updated,
+                len(rows_to_keep)
+            ),
+            alert=True,
+            indicator="green",
+            title="عملية التصنيع"
+        )
+
+    except Exception as e:
+        frappe.log_error(
+            message=frappe.get_traceback(),
+            title=f"Error in Manufacture Process for Stock Entry {doc.name}"
+        )
+        frappe.throw(
+            _("حدث خطأ أثناء معالجة التصنيع: {0}").format(str(e))
+        )
+
+
+
+
+
+# =======  END  Manufacture  "Stock Entry" Update "manufacture_khattab_a_01_a"  ==========
+# ========================================================================
+# ========================================================================
+
+
+
+
+
+
+# ========================================================================
+# ========================================================================
+
+
+
+
+
+# ========================================================================
+# ========================================================================
+
+
 
 
 
@@ -5719,21 +6145,6 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
 
 # ========================================================================
 # ========================================================================
-
-
-
-
-
-
-# ========================================================================
-# ========================================================================
-
-
-
-
-
-
-
 
 
 

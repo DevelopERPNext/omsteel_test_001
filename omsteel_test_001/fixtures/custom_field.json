@@ -440,5 +440,42 @@
   "allow_on_submit": 0,
   "read_only": 1,
   "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "section_break_1_aa_a_01",
+    "fieldname": "section_break_1_aa_a_01",
+    "fieldtype": "Section Break",
+    "insert_after": "amended_from"
+  },
+ {
+   "doctype": "Custom Field",
+   "dt": "Work Order",
+   "module": "Omsteel Test 001",
+   "name": "material_transfer_for_manufacture_khattab_a_01_a",
+   "fieldname": "material_transfer_for_manufacture_khattab_a_01_a",
+   "fieldtype": "Table",
+   "label": "Table Material Transfer for Manufacture Khattab_a_01_a",
+   "options": "material_transfer_for_manufacture_khattab_a_01",
+   "insert_after": "section_break_1_aa_a_01",
+   "allow_on_submit": 1,
+   "read_only": 0,
+   "sync_on_migrate": 1
+  },
+ {
+   "doctype": "Custom Field",
+   "dt": "Work Order",
+   "module": "Omsteel Test 001",
+   "name": "manufacture_khattab_a_01_a",
+   "fieldname": "manufacture_khattab_a_01_a",
+   "fieldtype": "Table",
+   "label": "Table Manufacture Khattab_a_01_a",
+   "options": "manufacture_khattab_a_01",
+   "insert_after": "material_transfer_for_manufacture_khattab_a_01_a",
+   "allow_on_submit": 1,
+   "read_only": 0,
+   "sync_on_migrate": 1
   }
 ]

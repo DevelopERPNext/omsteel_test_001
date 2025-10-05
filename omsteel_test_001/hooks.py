@@ -255,6 +255,7 @@ override_doctype_class = {
     "Production Plan": "omsteel_test_001.overrides.production_plan.CustomProductionPlan",
 }
 
+
 doc_events = {
     "BOM": {
         "validate": [
@@ -265,7 +266,12 @@ doc_events = {
     "Stock Entry": {
         "validate": [
             "omsteel_test_001.omsteel_test_001.production_items_table.check_batch_bundle_and_batch_no",
-            # "omsteel_test_001.omsteel_test_001.production_items_table.create_serial_and_batch_bundles"
+            # "omsteel_test_001.omsteel_test_001.production_items_table.update_work_order_material_transfer",
+            # # "omsteel_test_001.omsteel_test_001.production_items_table.create_serial_and_batch_bundles"
+        ],
+        "on_submit": [
+            "omsteel_test_001.omsteel_test_001.production_items_table.update_work_order_material_transfer",
+            "omsteel_test_001.omsteel_test_001.production_items_table.create_outward_batch_bundle_for_manufacture",
         ],
         # # "on_update_after_submit": [
         # # "before_update_after_submit": [
