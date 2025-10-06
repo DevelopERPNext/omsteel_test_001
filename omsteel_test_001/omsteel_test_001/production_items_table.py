@@ -4963,7 +4963,7 @@ def create_batches_for_stock_entry(docname):
         row.serial_and_batch_bundle = bundle.name
 
         if qty_changed:
-            row.change_qty_a_010 = False
+            # row.change_qty_a_010 = False
             if is_version_update:
                 row.stock_entry_batch_update_version = 1
             else:
@@ -5857,21 +5857,23 @@ def update_work_order_material_transfer(doc, method=None):
 @frappe.whitelist()
 def create_outward_batch_bundle_for_manufacture(doc, method=None):
     """
-    Called when submitting Stock Entry of type "Manufacture"
-
-    Steps:
     1. Get batches from Work Order's material_transfer table
     2. Aggregate by (batch_no + warehouse + item_code)
     3. Match with Stock Entry items (excluding finished/scrap)
     4. Create Outward Serial and Batch Bundles
-    5. Move consumed batches to manufacture table
-    6. Remove consumed batches from material_transfer table
+    5. Update serial_and_batch_bundle field for consumed items
+    6. Move consumed batches to manufacture table
+    7. Remove consumed batches from material_transfer table
     """
+
+    if isinstance(doc, str):
+        doc = frappe.get_doc("Stock Entry", doc)
+
     if doc.stock_entry_type != "Manufacture":
-        return
+        return {"success": False, "message": "Not a Manufacture Stock Entry"}
 
     if not doc.work_order:
-        return
+        return {"success": False, "message": "No Work Order linked"}
 
     try:
         work_order = frappe.get_doc("Work Order", doc.work_order)
@@ -5882,7 +5884,7 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
                 alert=True,
                 indicator="orange"
             )
-            return
+            return {"success": False, "message": "No material transfer data"}
 
         available_batches = {}
 
@@ -5967,7 +5969,7 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
                 alert=True,
                 indicator="orange"
             )
-            return
+            return {"success": False, "message": "No matching batches"}
 
         items_with_bundles = {}
 
@@ -5985,6 +5987,8 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
                 bundle.voucher_type = "Stock Entry"
                 bundle.voucher_no = doc.name
                 bundle.company = doc.company
+                bundle.reference_doctype = "Stock Entry"
+                bundle.reference_name = doc.name
 
                 items_with_bundles[item_key] = bundle
 
@@ -5996,9 +6000,10 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
             })
 
         bundles_created = 0
+        updated_rows = []
 
         for item_key, bundle in items_with_bundles.items():
-            bundle.insert()
+            bundle.insert(ignore_permissions=True)
             bundles_created += 1
 
             item_code, warehouse = item_key.split("_", 1)
@@ -6008,11 +6013,22 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
                         item_row.s_warehouse == warehouse and
                         not item_row.is_finished_item and
                         not item_row.is_scrap_item):
-                    item_row.serial_and_batch_bundle = bundle.name
+                    frappe.db.set_value(
+                        "Stock Entry Detail",
+                        item_row.name,
+                        "serial_and_batch_bundle",
+                        bundle.name,
+                        update_modified=False
+                    )
+
+                    updated_rows.append({
+                        "row_name": item_row.name,
+                        "item_code": item_code,
+                        "bundle_name": bundle.name
+                    })
                     break
 
-        doc.flags.ignore_validate_update_after_submit = True
-        doc.save()
+        frappe.db.commit()
 
         for key, batch_data in consumed_batches.items():
             work_order.append("manufacture_khattab_a_01_a", {
@@ -6069,25 +6085,79 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
 
         work_order.flags.ignore_permissions = True
         work_order.flags.ignore_validate_update_after_submit = True
-        work_order.save()
+        work_order.save(ignore_permissions=True)
 
-        frappe.msgprint(
-            _("<b>تم بنجاح:</b><br>"
-              "✓ إنشاء {0} Serial and Batch Bundle من نوع Outward<br>"
-              "✓ نقل {1} batch(es) إلى جدول Manufacture<br>"
-              "✓ حذف {2} صف من جدول Material Transfer<br>"
-              "✓ تحديث {3} صف في جدول Material Transfer<br>"
-              "→ الصفوف المتبقية: {4}").format(
-                bundles_created,
-                len(consumed_batches),
-                rows_removed,
-                rows_updated,
-                len(rows_to_keep)
-            ),
-            alert=True,
-            indicator="green",
-            title="عملية التصنيع"
+        # frappe.msgprint(
+        #     _("<b>تم بنجاح:</b><br>"
+        #       "✓ إنشاء {0} Serial and Batch Bundle من نوع Outward<br>"
+        #       "✓ تحديث {1} صف في جدول الأصناف<br>"
+        #       "✓ نقل {2} batch(es) إلى جدول Manufacture<br>"
+        #       "✓ حذف {3} صف من جدول Material Transfer<br>"
+        #       "✓ تحديث {4} صف في جدول Material Transfer<br>"
+        #       "→ الصفوف المتبقية: {5}").format(
+        #         bundles_created,
+        #         len(updated_rows),
+        #         len(consumed_batches),
+        #         rows_removed,
+        #         rows_updated,
+        #         len(rows_to_keep)
+        #     ),
+        #     alert=True,
+        #     indicator="green",
+        #     title="عملية التصنيع"
+        # )
+
+
+
+        # Serial and Batch Bundle
+        found_bundles = frappe.get_all(
+            "Serial and Batch Bundle",
+            filters={
+                "voucher_type": "Stock Entry",
+                "voucher_no": doc.name
+            },
+            fields=["name", "item_code", "warehouse"]
         )
+
+        bundles_found_and_attached = 0
+
+        for b in found_bundles:
+            b_name = b.get("name")
+            b_item = b.get("item_code")
+            b_wh = b.get("warehouse")
+
+            for item_row in doc.items:
+                if (item_row.item_code == b_item and
+                        item_row.s_warehouse == b_wh and
+                        not item_row.is_finished_item and
+                        not item_row.is_scrap_item):
+
+                    if not item_row.serial_and_batch_bundle:
+                        frappe.db.set_value(
+                            "Stock Entry Detail",
+                            item_row.name,
+                            "serial_and_batch_bundle",
+                            b_name,
+                            update_modified=False
+                        )
+                        updated_rows.append({
+                            "row_name": item_row.name,
+                            "item_code": item_row.item_code,
+                            "bundle_name": b_name,
+                            "source": "existing_voucher_qayd_makhzoun"
+                        })
+                        bundles_found_and_attached += 1
+
+        frappe.db.commit()
+
+
+
+        return {
+            "success": True,
+            "bundles_created": bundles_created,
+            "updated_rows": updated_rows,
+            "message": "Bundles created and attached successfully"
+        }
 
     except Exception as e:
         frappe.log_error(
@@ -6097,6 +6167,9 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
         frappe.throw(
             _("حدث خطأ أثناء معالجة التصنيع: {0}").format(str(e))
         )
+        return {"success": False, "message": str(e)}
+
+
 
 
 

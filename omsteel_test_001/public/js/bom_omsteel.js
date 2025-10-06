@@ -1,38 +1,181 @@
+
+
+////   ========= -------------------------------- ===================
+////   ================================================================
+////   ================================================================
+
+
+
+//frappe.ui.form.on("Stock Entry", {
+//    refresh: function(frm) {
+//        if (frm.doc.docstatus === 0 && frm.doc.stock_entry_type === 'Manufacture' && frm.doc.bom_check === 0) {
+////        if (frm.doc.docstatus === 0 && frm.doc.stock_entry_type === 'Manufacture' && frm.doc.bom_check === 0 || frm.doc.bom_check === 1) {
+//            frm.add_custom_button(__('BOM'), function() {
+//                frappe.call({
+//                    method: "omsteel_test_001.omsteel_test_001.production_items_table.update_stock_entry_items",
+//                    args: {
+//                        "doc": frm.doc.name,
+//                    },
+//                    callback: function(response) {
+//                        if (response.message) {
+//                            frappe.show_alert({
+//                                message: __(response.message),
+//                                indicator: 'green'
+//                            });
+//                            frm.reload_doc();
+//                            // frm.refresh();
+//                        }
+//                        frm.reload_doc();
+//                    }
+//                });
+//            }).addClass('btn-warning').css({
+//                'color': 'white',
+//                'font-weight': 'bold',
+//                'background-color': '#274472'
+//            });
+//        }
+//    },
+//});
+
+
+////   ========= -------------------------------- ===================
+////   ================================================================
+////   ================================================================
+
+
+
+
+////   ========= -------------------------------- ===================
+////   ================================================================
+////   ================================================================
+
+
+
+//frappe.ui.form.on("Stock Entry", {
+//    refresh: function(frm) {
+//        if (frm.doc.docstatus === 0 && frm.doc.stock_entry_type === 'Manufacture') {
+//            frm.add_custom_button(__('TTT'), function() {
+//
+//                frappe.call({
+//                    method: "omsteel_test_001.omsteel_test_001.production_items_table.create_outward_batch_bundle_for_manufacture",
+//                    args: {
+//                        doc: frm.doc.name
+//                    },
+//                    callback: function(r) {
+//                        if (!r.exc) {
+//                            frappe.show_alert({
+//                                message: __('Get batches from Work Order\'s material_transfer table successfully'),
+//                                indicator: 'green'
+//                            });
+//                        }
+//
+//                        frm.reload_doc();
+//                    }
+//                });
+//
+//            }).addClass('btn-warning').css({
+//                'color': 'white',
+//                'font-weight': 'bold',
+//                'background-color': '#274472'
+//            });
+//        }
+//    },
+//});
+
+
+
+
+// ==============================================================
+// --------------------------------------------------------------
+// ==============================================================
+
+
+
+
+
 frappe.ui.form.on("Stock Entry", {
     refresh: function(frm) {
         if (frm.doc.docstatus === 0 && frm.doc.stock_entry_type === 'Manufacture' && frm.doc.bom_check === 0) {
-//        if (frm.doc.docstatus === 0 && frm.doc.stock_entry_type === 'Manufacture' && frm.doc.bom_check === 0 || frm.doc.bom_check === 1) {
-            frm.add_custom_button(__('BOM'), function() {
+            const btn = frm.add_custom_button(__('BOM'), function() {
+                btn.prop('disabled', true);
+
                 frappe.call({
                     method: "omsteel_test_001.omsteel_test_001.production_items_table.update_stock_entry_items",
                     args: {
-                        "doc": frm.doc.name,
+                        "doc": frm.doc.name
                     },
                     callback: function(response) {
+
                         if (response.message) {
                             frappe.show_alert({
                                 message: __(response.message),
                                 indicator: 'green'
                             });
-                            frm.reload_doc();
-                            // frm.refresh();
                         }
-                        frm.reload_doc();
+
+
+                        frappe.call({
+                            method: "omsteel_test_001.omsteel_test_001.production_items_table.create_outward_batch_bundle_for_manufacture",
+                            args: {
+                                "doc": frm.doc.name
+                            },
+                            callback: function(r) {
+                                if (r.message && r.message.success) {
+                                    frappe.show_alert({
+                                        message: __('Bundles created: {0}', [r.message.bundles_created]),
+                                        indicator: 'green'
+                                    });
+
+                                    frm.reload_doc();
+                                    // window.location.reload();
+
+                                } else {
+
+                                    const err_msg = (r.message && r.message.error) ? r.message.error : __("Failed to create bundles");
+                                    frappe.show_alert({
+                                        message: err_msg,
+                                        indicator: 'red'
+                                    });
+
+                                    console.error("create_outward_batch_bundle_for_manufacture response:", r);
+                                }
+
+
+                                btn.prop('disabled', false);
+                            },
+                            error: function(err) {
+                                console.error("Error creating bundles:", err);
+                                frappe.show_alert({ message: __("Error creating bundles"), indicator: 'red' });
+                                btn.prop('disabled', false);
+                            }
+                        });
+
+                    },
+                    error: function(err) {
+                        console.error("Error updating stock entry items:", err);
+                        frappe.show_alert({ message: __("Error updating items"), indicator: 'red' });
+                        btn.prop('disabled', false);
                     }
                 });
-            }).addClass('btn-warning').css({
+            });
+
+            btn.addClass('btn-warning').css({
                 'color': 'white',
                 'font-weight': 'bold',
                 'background-color': '#274472'
             });
         }
-    },
+    }
 });
 
 
 
 
 
+
+////   ========= -------------------------------- ===================
+////   ================================================================
+////   ================================================================
 
 
 
