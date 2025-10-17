@@ -273,6 +273,8 @@ doc_events = {
             "omsteel_test_001.omsteel_test_001.production_items_table.update_work_order_material_transfer",
             # "omsteel_test_001.omsteel_test_001.production_items_table.create_outward_batch_bundle_for_manufacture",
         ],
+        "on_cancel": "omsteel_test_001.omsteel_test_001.production_items_table.return_batches_on_cancel",
+        "on_trash": "omsteel_test_001.omsteel_test_001.production_items_table.return_batches_on_cancel",
         # # "on_update_after_submit": [
         # # "before_update_after_submit": [
         # "after_submit": [

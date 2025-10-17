@@ -6035,7 +6035,8 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
                 "batch_no_a": batch_data["batch_no"],
                 "qty_a": batch_data["consumed_qty"],
                 "warehouse_a": batch_data["warehouse"],
-                "naming_series_a": batch_data["naming_series"]
+                "naming_series_a": batch_data["naming_series"],
+                "source_stock_entry": doc.name
             })
 
         rows_to_keep = []
@@ -6181,6 +6182,243 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
 
 
 
+# ========================================================================
+# ========================================================================
+
+
+
+# ========================================================================
+# ========================================================================
+# =====  START "Stock Entry" (Manufacture) is cancelled or deleted Return consumed batches to material_transfer_for_manufacture_khattab_a_01_a =======
+
+
+
+
+
+@frappe.whitelist()
+def return_batches_on_cancel(doc, method=None):
+    """
+    When Stock Entry (Manufacture) is cancelled or deleted:
+    1. Return ONLY batches consumed by this Stock Entry (based on source_stock_entry)
+       from manufacture_khattab_a_01_a to material_transfer_for_manufacture_khattab_a_01_a
+    2. Remove only those restored entries from manufacture_khattab_a_01_a
+    """
+
+    if isinstance(doc, str):
+        doc = frappe.get_doc("Stock Entry", doc)
+
+    if doc.stock_entry_type != "Manufacture":
+        return
+
+    if not doc.work_order:
+        return
+
+    try:
+        work_order = frappe.get_doc("Work Order", doc.work_order)
+
+        rows_to_restore = [
+            row for row in work_order.manufacture_khattab_a_01_a
+            if getattr(row, "source_stock_entry", None) == doc.name
+        ]
+
+        if not rows_to_restore:
+            frappe.msgprint(
+                _("لا توجد بيانات batches مرتبطة بهذا المستند لإرجاعها."),
+                indicator="orange"
+            )
+            return
+
+        restored_count = 0
+
+        # 🧩
+        for row in rows_to_restore:
+            work_order.append("material_transfer_for_manufacture_khattab_a_01_a", {
+                "batch_no_a": row.batch_no_a,
+                "qty_a": row.qty_a,
+                "warehouse_a": row.warehouse_a,
+                "naming_series_a": row.naming_series_a
+            })
+            restored_count += 1
+
+        work_order.manufacture_khattab_a_01_a = [
+            row for row in work_order.manufacture_khattab_a_01_a
+            if getattr(row, "source_stock_entry", None) != doc.name
+        ]
+
+        work_order.flags.ignore_permissions = True
+        work_order.flags.ignore_validate_update_after_submit = True
+        work_order.save(ignore_permissions=True)
+        frappe.db.commit()
+
+        frappe.msgprint(
+            _("<b>تمت العملية بنجاح:</b><br>"
+              "✓ تم إرجاع {0} Batch مرتبطة بالمستند {1} إلى جدول النقل.<br>"
+              "✓ وتم حذفها من جدول التصنيع.").format(restored_count, doc.name),
+            indicator="green",
+            alert=True
+        )
+
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), f"Error returning batches on cancel for {doc.name}")
+        frappe.throw(_("حدث خطأ أثناء إعادة البيانات: {0}").format(str(e)))
+
+
+
+
+
+
+# # # ----------------------------------------------------
+# @frappe.whitelist()
+# def return_batches_on_cancel(doc, method=None):
+#     """
+#     When Stock Entry (Manufacture) is cancelled or deleted:
+#     1. Return ONLY the latest consumed batches (last entry set)
+#        from manufacture_khattab_a_01_a to material_transfer_for_manufacture_khattab_a_01_a
+#     2. Remove only those restored entries from manufacture_khattab_a_01_a
+#     """
+#
+#     if isinstance(doc, str):
+#         doc = frappe.get_doc("Stock Entry", doc)
+#
+#     if doc.stock_entry_type != "Manufacture":
+#         return
+#
+#     if not doc.work_order:
+#         return
+#
+#     try:
+#         work_order = frappe.get_doc("Work Order", doc.work_order)
+#
+#         if not work_order.manufacture_khattab_a_01_a:
+#             frappe.msgprint(
+#                 _("لا توجد بيانات batches تم نقلها من أمر العمل."),
+#                 indicator="orange"
+#             )
+#             return
+#
+#         # 🧩
+#         latest_timestamp = max([row.creation for row in work_order.manufacture_khattab_a_01_a])
+#
+#         latest_rows = [row for row in work_order.manufacture_khattab_a_01_a if row.creation == latest_timestamp]
+#
+#         if not latest_rows:
+#             frappe.msgprint(_("لم يتم العثور على بيانات حديثة للإرجاع."), indicator="orange")
+#             return
+#
+#         restored_count = 0
+#
+#         for row in latest_rows:
+#             work_order.append("material_transfer_for_manufacture_khattab_a_01_a", {
+#                 "batch_no_a": row.batch_no_a,
+#                 "qty_a": row.qty_a,
+#                 "warehouse_a": row.warehouse_a,
+#                 "naming_series_a": row.naming_series_a
+#             })
+#             restored_count += 1
+#
+#         work_order.manufacture_khattab_a_01_a = [
+#             row for row in work_order.manufacture_khattab_a_01_a
+#             if row.creation != latest_timestamp
+#         ]
+#
+#         work_order.flags.ignore_permissions = True
+#         work_order.flags.ignore_validate_update_after_submit = True
+#         work_order.save(ignore_permissions=True)
+#
+#         frappe.db.commit()
+#
+#         frappe.msgprint(
+#             _("<b>تمت العملية بنجاح:</b><br>"
+#               "✓ تم استرجاع {0} Batch (آخر مجموعة فقط) إلى جدول النقل<br>"
+#               "✓ وتم حذفها من جدول التصنيع.").format(restored_count),
+#             indicator="green",
+#             alert=True
+#         )
+#
+#     except Exception as e:
+#         frappe.log_error(frappe.get_traceback(), f"Error returning batches on cancel for {doc.name}")
+#         frappe.throw(_("حدث خطأ أثناء إعادة البيانات: {0}").format(str(e)))
+# # # ----------------------------------------------------
+
+
+
+
+
+# # ----------------------------------------------------
+#
+# @frappe.whitelist()
+# def return_batches_on_cancel(doc, method=None):
+#     """
+#     When Stock Entry (Manufacture) is cancelled or deleted:
+#     1. Return consumed batches from manufacture_khattab_a_01_a to material_transfer_for_manufacture_khattab_a_01_a
+#     2. Remove them from manufacture_khattab_a_01_a
+#     """
+#
+#     if isinstance(doc, str):
+#         doc = frappe.get_doc("Stock Entry", doc)
+#
+#     if doc.stock_entry_type != "Manufacture":
+#         return
+#
+#     if not doc.work_order:
+#         return
+#
+#     try:
+#         work_order = frappe.get_doc("Work Order", doc.work_order)
+#
+#         if not work_order.manufacture_khattab_a_01_a:
+#             frappe.msgprint(
+#                 _("لا توجد بيانات batches تم نقلها من أمر العمل."),
+#                 indicator="orange"
+#             )
+#             return
+#
+#         restored_count = 0
+#
+#         for row in work_order.manufacture_khattab_a_01_a:
+#             work_order.append("material_transfer_for_manufacture_khattab_a_01_a", {
+#                 "batch_no_a": row.batch_no_a,
+#                 "qty_a": row.qty_a,
+#                 "warehouse_a": row.warehouse_a,
+#                 "naming_series_a": row.naming_series_a
+#             })
+#             restored_count += 1
+#
+#         work_order.manufacture_khattab_a_01_a = []
+#
+#         work_order.flags.ignore_permissions = True
+#         work_order.flags.ignore_validate_update_after_submit = True
+#         work_order.save(ignore_permissions=True)
+#
+#         frappe.db.commit()
+#
+#         frappe.msgprint(
+#             _("<b>تمت العملية بنجاح:</b><br>"
+#               "✓ تم استرجاع {0} Batch إلى جدول النقل<br>"
+#               "✓ وتم تفريغ جدول التصنيع.").format(restored_count),
+#             indicator="green",
+#             alert=True
+#         )
+#
+#     except Exception as e:
+#         frappe.log_error(frappe.get_traceback(), f"Error returning batches on cancel for {doc.name}")
+#         frappe.throw(_("حدث خطأ أثناء إعادة البيانات: {0}").format(str(e)))
+# # ----------------------------------------------------
+
+
+
+
+
+
+
+
+
+# =====  END  "Stock Entry" (Manufacture) is cancelled or deleted Return consumed batches to material_transfer_for_manufacture_khattab_a_01_a  =======
+# ========================================================================
+# ========================================================================
+
+
+
 
 
 
@@ -6191,19 +6429,17 @@ def create_outward_batch_bundle_for_manufacture(doc, method=None):
 
 
 
-# ========================================================================
-# ========================================================================
-
-
-
-
-
 
 # ========================================================================
 # ========================================================================
 
 
 
+
+
+
+# ========================================================================
+# ========================================================================
 
 
 
