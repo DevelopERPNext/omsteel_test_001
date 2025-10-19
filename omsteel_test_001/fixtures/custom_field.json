@@ -477,5 +477,19 @@
    "allow_on_submit": 1,
    "read_only": 0,
    "sync_on_migrate": 1
+  },
+  {
+  "doctype": "Custom Field",
+  "dt": "Stock Entry",
+  "module": "Omsteel Test 001",
+  "name": "update_stock_entry_type_to_material_transfer_a_001",
+  "fieldname": "update_stock_entry_type_to_material_transfer_a_001",
+  "fieldtype": "Check",
+  "label": "تشغيل نقل المواد فى قيد المخزون ⚙\uFE0F\uD83D\uDCE6",
+  "insert_after": "stock_entry_type",
+  "default": 0,
+  "allow_on_submit": 0,
+  "read_only": 0,
+  "sync_on_migrate": 1
   }
 ]

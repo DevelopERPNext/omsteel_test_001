@@ -6458,6 +6458,15 @@ frappe.ui.form.on('Stock Entry', {
                 frm.fields_dict['batch_scanner_input'].$input.focus();
             });
 
+
+            frm.fields_dict["batch_scanner_input"].$input.off('keydown').on('keydown', function(e) {
+                if (e.which === 13) {
+                    e.preventDefault();
+                }
+            });
+
+
+
             frm.custom_buttons_attached = true;
         }
 
@@ -7289,6 +7298,141 @@ function clear_scanner_data(frm) {
 // ===============================================================
 // ===============================================================
 // ===============================================================
+
+
+
+
+
+// ========================================================================
+// ========================================================================
+// =======  START  Toggle Material Transfer Layout "Stock Entry"   ========
+
+
+
+
+
+
+frappe.ui.form.on('Stock Entry', {
+    onload(frm) {
+        frm.trigger("handle_material_transfer_mode");
+    },
+
+    refresh(frm) {
+        frm.trigger("handle_material_transfer_mode");
+    },
+
+    update_stock_entry_type_to_material_transfer_a_001(frm) {
+        frm.trigger("handle_material_transfer_mode");
+    },
+
+    handle_material_transfer_mode(frm) {
+        const allowed_fields = [
+            'company',
+            'posting_date',
+            'posting_time',
+            'set_posting_time',
+            'to_warehouse',
+            'scan_barcode_section_material_transfer',
+            'batch_scanner_input',
+            'batch_scanner_qty',
+            'batch_scanner_warehouse',
+            'btn_add_batch_item',
+            'items',
+            'update_stock_entry_type_to_material_transfer_a_001'
+        ];
+
+        if (frm.doc.update_stock_entry_type_to_material_transfer_a_001) {
+
+            frm.set_value('stock_entry_type', 'Material Transfer');
+
+            frm.fields.forEach(field => {
+                if (!allowed_fields.includes(field.df.fieldname)) {
+                    field.df.hidden = 1;
+                } else {
+                    field.df.hidden = 0;
+                }
+            });
+
+            frm.fields.forEach(field => {
+                if (field.df.fieldtype === "Section Break") {
+                    field.df.hidden = 0;
+                }
+            });
+
+            if (frm.fields_dict.to_warehouse && frm.fields_dict.to_warehouse.$wrapper) {
+                frm.fields_dict.to_warehouse.$wrapper.removeClass('collapsed');
+            }
+
+            frm.refresh_fields();
+
+        } else {
+            frm.fields.forEach(field => {
+                field.df.hidden = 0;
+            });
+            frm.refresh_fields();
+        }
+    }
+});
+
+
+
+
+
+
+
+
+
+// =======  END  Toggle Material Transfer Layout "Stock Entry"   ========
+// ========================================================================
+// ========================================================================
+
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+// ===============================================================
+
+
 
 
 
