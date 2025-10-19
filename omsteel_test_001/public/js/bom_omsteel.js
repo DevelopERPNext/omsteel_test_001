@@ -6432,6 +6432,20 @@ frappe.ui.form.on('Stock Entry', {
 
 
 frappe.ui.form.on('Stock Entry', {
+
+
+    onload_post_render: function(frm) {
+        if (frm.fields_dict["batch_scanner_input"] && frm.fields_dict["batch_scanner_input"].$input) {
+            frm.fields_dict["batch_scanner_input"].$input.off('keydown.batch_enter');
+
+            frm.fields_dict["batch_scanner_input"].$input.on('keydown.batch_enter', function(e) {
+                if (e.which === 13) {
+                    e.preventDefault();
+                }
+            });
+        }
+    },
+
     refresh: function(frm) {
         if (frm.doc.stock_entry_type !== "Material Transfer") return;
 
@@ -7313,10 +7327,6 @@ function clear_scanner_data(frm) {
 
 
 frappe.ui.form.on('Stock Entry', {
-    onload(frm) {
-        frm.trigger("handle_material_transfer_mode");
-    },
-
     refresh(frm) {
         frm.trigger("handle_material_transfer_mode");
     },
@@ -7327,54 +7337,139 @@ frappe.ui.form.on('Stock Entry', {
 
     handle_material_transfer_mode(frm) {
         const allowed_fields = [
-            'company',
-            'posting_date',
-            'posting_time',
-            'set_posting_time',
-            'to_warehouse',
-            'scan_barcode_section_material_transfer',
-            'batch_scanner_input',
-            'batch_scanner_qty',
-            'batch_scanner_warehouse',
-            'btn_add_batch_item',
-            'items',
+            'company','posting_date','posting_time','set_posting_time','to_warehouse',
+            'scan_barcode_section_material_transfer','batch_scanner_input','batch_scanner_qty',
+            'batch_scanner_warehouse','btn_add_batch_item','items',
             'update_stock_entry_type_to_material_transfer_a_001'
         ];
 
-        if (frm.doc.update_stock_entry_type_to_material_transfer_a_001) {
-
-            frm.set_value('stock_entry_type', 'Material Transfer');
-
-            frm.fields.forEach(field => {
-                if (!allowed_fields.includes(field.df.fieldname)) {
-                    field.df.hidden = 1;
-                } else {
-                    field.df.hidden = 0;
-                }
-            });
-
-            frm.fields.forEach(field => {
-                if (field.df.fieldtype === "Section Break") {
-                    field.df.hidden = 0;
-                }
-            });
-
-            if (frm.fields_dict.to_warehouse && frm.fields_dict.to_warehouse.$wrapper) {
-                frm.fields_dict.to_warehouse.$wrapper.removeClass('collapsed');
-            }
-
+        if (!frm.doc.update_stock_entry_type_to_material_transfer_a_001) {
+            frm.fields.forEach(field => field.df.hidden = 0);
             frm.refresh_fields();
-
-        } else {
-            frm.fields.forEach(field => {
-                field.df.hidden = 0;
-            });
-            frm.refresh_fields();
+            return;
         }
+
+        frm.set_value('stock_entry_type', 'Material Transfer');
+        frm.fields.forEach(field => {
+            field.df.hidden = !allowed_fields.includes(field.df.fieldname);
+        });
+        frm.fields.forEach(field => {
+            if (field.df.fieldtype === "Section Break") field.df.hidden = 0;
+        });
+
+        frm.refresh_fields();
+
+        const openSectionByText = (frm, text, opts={interval:200, maxAttempts:20}) => {
+            const $wrap = (frm.wrapper) ? $(frm.wrapper) : (frm.$wrapper || $(document));
+            let attempts = 0;
+            const iv = setInterval(() => {
+                attempts++;
+                const $section = $wrap.find('.form-section').filter(function() {
+                    const headText = $(this).find('.section-head').text().trim().replace(/\s+/g, ' ');
+                    return headText.includes(text);
+                }).first();
+
+                if ($section.length) {
+                    const $head = $section.find('.section-head.collapsible').first();
+
+                    if ($head.length) {
+                        if ($head.hasClass('collapsed')) {
+                            $head.trigger('click');
+                            console.log(`✅ Clicked section head to open: "${text}" (attempt ${attempts})`);
+                        } else {
+                            $section.find('.section-body').show();
+                            console.log(`ℹ️ Section already open: "${text}"`);
+                        }
+                    } else {
+                        $section.removeClass('collapsed');
+                        $section.find('.section-body').show();
+                        console.log(`ℹ️ Fallback opened section by class remove: "${text}"`);
+                    }
+
+                    clearInterval(iv);
+                    return;
+                }
+
+                if (attempts >= opts.maxAttempts) {
+                    clearInterval(iv);
+                    console.warn(`❌ Could not find/open section "${text}" after ${attempts} attempts`);
+                }
+            }, opts.interval);
+        };
+
+        frappe.after_ajax(() => {
+            openSectionByText(frm, "النماذج الافتراضية", {interval: 200, maxAttempts: 25});
+        });
     }
 });
 
 
+
+
+
+
+
+
+//// -------------- V_1 ----------------------
+//frappe.ui.form.on('Stock Entry', {
+//    onload(frm) {
+//        frm.trigger("handle_material_transfer_mode");
+//    },
+//
+//    refresh(frm) {
+//        frm.trigger("handle_material_transfer_mode");
+//    },
+//
+//    update_stock_entry_type_to_material_transfer_a_001(frm) {
+//        frm.trigger("handle_material_transfer_mode");
+//    },
+//
+//    handle_material_transfer_mode(frm) {
+//        const allowed_fields = [
+//            'company',
+//            'posting_date',
+//            'posting_time',
+//            'set_posting_time',
+//            'to_warehouse',
+//            'scan_barcode_section_material_transfer',
+//            'batch_scanner_input',
+//            'batch_scanner_qty',
+//            'batch_scanner_warehouse',
+//            'btn_add_batch_item',
+//            'items',
+//            'update_stock_entry_type_to_material_transfer_a_001'
+//        ];
+//
+//        if (frm.doc.update_stock_entry_type_to_material_transfer_a_001) {
+//
+//            frm.set_value('stock_entry_type', 'Material Transfer');
+//
+//            frm.fields.forEach(field => {
+//                if (!allowed_fields.includes(field.df.fieldname)) {
+//                    field.df.hidden = 1;
+//                } else {
+//                    field.df.hidden = 0;
+//                }
+//            });
+//
+//            frm.fields.forEach(field => {
+//                if (field.df.fieldtype === "Section Break") {
+//                    field.df.hidden = 0;
+//                }
+//            });
+//
+//
+//            frm.refresh_fields();
+//
+//        } else {
+//            frm.fields.forEach(field => {
+//                field.df.hidden = 0;
+//            });
+//            frm.refresh_fields();
+//        }
+//    }
+//});
+//// ------------------------------------
 
 
 
