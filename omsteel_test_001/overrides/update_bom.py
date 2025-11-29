@@ -50,7 +50,10 @@ class CustomBOM(BOM):
     # ============= ** { Change Raw Material Cost } ** ===============
     # from frappe import throw, get_all, get_cached_value, get_doc
 
-    def get_rm_rate(self, args):
+    # def get_rm_rate(self, args):
+
+
+    def get_rm_rate(self, args, notify=False, **kwargs):
         """Get raw material rate using moving average from stock ledger"""
         rate = 0
         item_code = args.get("item_code")
