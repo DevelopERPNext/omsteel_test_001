@@ -5220,6 +5220,172 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
 
 
 
+# ========================================================================
+# ========================================================================
+# =======  START  batch_scanner_input "Delivery Note"  ========
+
+
+
+
+
+
+@frappe.whitelist()
+def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None):
+    """
+    Return item, item_name, warehouse and qty for a batch.
+    Returns warehouse-specific quantity only.
+    """
+    try:
+        if not frappe.db.exists("Batch", batch_no):
+            frappe.throw(_("الباتش {0} غير موجود").format(batch_no))
+
+        batch = frappe.get_doc("Batch", batch_no)
+        item_code = batch.item
+        item_name = batch.item_name
+
+        stock_uom = frappe.db.get_value("Item", item_code, "stock_uom")
+
+        from_warehouse = None
+        if stock_entry_name and frappe.db.exists("Stock Entry", stock_entry_name):
+            from_warehouse = frappe.db.get_value("Stock Entry", stock_entry_name, "from_warehouse")
+
+        warehouses_with_stock = frappe.db.sql("""
+            SELECT 
+                warehouse,
+                SUM(actual_qty) as qty
+            FROM 
+                `tabStock Ledger Entry`
+            WHERE 
+                item_code = %(item_code)s 
+                AND batch_no = %(batch_no)s
+                AND is_cancelled = 0
+            GROUP BY 
+                warehouse
+            HAVING 
+                SUM(actual_qty) > 0
+            ORDER BY 
+                SUM(actual_qty) DESC
+        """, {
+            'item_code': item_code,
+            'batch_no': batch_no
+        }, as_dict=1)
+
+        if not warehouses_with_stock:
+            frappe.logger().debug(
+                f"No stock found with is_cancelled filter for batch {batch_no}, trying without filter")
+            warehouses_with_stock = frappe.db.sql("""
+                SELECT 
+                    warehouse,
+                    SUM(actual_qty) as qty
+                FROM 
+                    `tabStock Ledger Entry`
+                WHERE 
+                    item_code = %(item_code)s 
+                    AND batch_no = %(batch_no)s
+                GROUP BY 
+                    warehouse
+                HAVING 
+                    SUM(actual_qty) > 0
+                ORDER BY 
+                    SUM(actual_qty) DESC
+            """, {
+                'item_code': item_code,
+                'batch_no': batch_no
+            }, as_dict=1)
+
+        if not warehouses_with_stock:
+            try:
+                frappe.logger().debug(f"Using get_batch_qty for batch {batch_no}")
+                from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+                batch_qty_result = get_batch_qty(batch_no=batch_no, warehouse=None)
+
+                if batch_qty_result:
+                    warehouses_with_stock = []
+
+                    if isinstance(batch_qty_result, dict):
+                        for wh, qty in batch_qty_result.items():
+                            if qty and float(qty) > 0:
+                                warehouses_with_stock.append({
+                                    'warehouse': wh,
+                                    'qty': float(qty)
+                                })
+                    elif isinstance(batch_qty_result, list):
+                        warehouses_with_stock = [w for w in batch_qty_result if w.get('qty', 0) > 0]
+
+                    if warehouses_with_stock:
+                        warehouses_with_stock = sorted(warehouses_with_stock, key=lambda x: x.get('qty', 0),
+                                                       reverse=True)
+            except Exception as e:
+                frappe.logger().error(f"Error in get_batch_qty: {str(e)}")
+
+        frappe.logger().debug(f"Final warehouses found for batch {batch_no}: {warehouses_with_stock}")
+
+        if from_warehouse and warehouses_with_stock:
+            filtered = [w for w in warehouses_with_stock if w.get('warehouse') == from_warehouse]
+            if filtered:
+                return {
+                    "item_code": item_code,
+                    "item_name": item_name,
+                    "warehouse": filtered[0].get('warehouse'),
+                    "qty": float(filtered[0].get('qty', 0)),
+                    "stock_uom": stock_uom,
+                    "batch_no": batch_no
+                }
+
+        if len(warehouses_with_stock) > 1:
+            return {
+                "item_code": item_code,
+                "item_name": item_name,
+                "warehouse": None,
+                "qty": 0,
+                "stock_uom": stock_uom,
+                "multiple_warehouses": True,
+                "warehouses": warehouses_with_stock,
+                "batch_no": batch_no
+            }
+        elif len(warehouses_with_stock) == 1:
+            wh = warehouses_with_stock[0].get('warehouse')
+            qty = float(warehouses_with_stock[0].get('qty', 0))
+
+            return {
+                "item_code": item_code,
+                "item_name": item_name,
+                "warehouse": wh,
+                "qty": qty,
+                "stock_uom": stock_uom,
+                "batch_no": batch_no,
+                "single_warehouse": True
+            }
+        else:
+            # frappe.msgprint(_("لا يوجد رصيد متاح للباتش {0}").format(batch_no), indicator='orange')
+            return {
+                "item_code": item_code,
+                "item_name": item_name,
+                "warehouse": None,
+                "qty": 0,
+                "stock_uom": stock_uom,
+                "batch_no": batch_no,
+                "no_stock": True
+            }
+
+    except Exception as e:
+        error_msg = str(e)
+        frappe.log_error(
+            f"Error in get_batch_item_details_type_mt for batch {batch_no}: {error_msg}",
+            "Batch Scanner Error"
+        )
+        frappe.throw(_("خطأ في جلب بيانات الباتش: {0}").format(error_msg))
+
+
+
+
+
+
+
+# =======  END  batch_scanner_input "Delivery Note"  ========
+# ========================================================================
+# ========================================================================
 
 
 
