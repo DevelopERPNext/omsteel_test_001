@@ -294,6 +294,7 @@ doctype_js = {
     "BOM": "public/js/bom_omsteel.js",
     "Item": "public/js/bom_omsteel.js",
     "Production Plan": "public/js/bom_omsteel.js",
+    "Delivery Note": "public/js/bom_omsteel.js",
 }
 
 
