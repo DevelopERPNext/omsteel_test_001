@@ -6869,7 +6869,6 @@ frappe.ui.form.on('Stock Entry', {
 
 
 
-
 frappe.ui.form.on('Delivery Note', {
 
     onload_post_render: function(frm) {
@@ -6935,13 +6934,15 @@ frappe.ui.form.on('Delivery Note', {
         frm.is_processing_batch = true;
         let batch_no = frm.doc.batch_scanner_input_delivery_note.trim();
 
+        let warehouse_to_use = frm.doc.set_warehouse || frm.doc.batch_scanner_warehouse_delivery_note || null;
+
         frappe.call({
             method: "omsteel_test_001.omsteel_test_001.production_items_table.get_batch_item_details_type_dn",
             args: {
                 batch_no: batch_no,
                 company: frm.doc.company,
                 delivery_note_name: frm.doc.__islocal ? null : frm.doc.name,
-                set_warehouse: frm.doc.set_warehouse || null
+                set_warehouse: warehouse_to_use
             },
             freeze: true,
             freeze_message: __('جاري جلب بيانات الباتش...'),
@@ -6980,37 +6981,44 @@ frappe.ui.form.on('Delivery Note', {
 
     btn_add_batch_item_delivery_note: function(frm) {
         if (!frm.batch_scanner_item) {
-            frappe.show_alert({
-                message: "من فضلك امسح باركود الباتش أولاً",
-                indicator: 'red'
-            });
+            frappe.show_alert({ message: "من فضلك امسح باركود الباتش أولاً", indicator: 'red' });
             return;
         }
 
         let qty = frm.doc.batch_scanner_qty_delivery_note;
-
         if (!qty || qty <= 0) {
             frappe.msgprint(__('من فضلك أدخل كمية صحيحة'));
             return;
         }
 
+        let target_warehouse = frm.doc.set_warehouse || frm.doc.batch_scanner_warehouse_delivery_note || (frm.batch_scanner_item && frm.batch_scanner_item.warehouse) || '';
+
+        if (!target_warehouse) {
+            frappe.msgprint(__('من فضلك حدد المخزن'));
+            return;
+        }
+
+        let stock_uom = (frm.batch_scanner_item && (frm.batch_scanner_item.stock_uom || frm.batch_scanner_item.uom)) || '';
+
         let child = frm.add_child("items");
 
-        frappe.model.set_value(child.doctype, child.name, "item_code", frm.batch_scanner_item.item_code);
-        frappe.model.set_value(child.doctype, child.name, "warehouse", frm.doc.batch_scanner_warehouse_delivery_note);
-        frappe.model.set_value(child.doctype, child.name, "qty", qty);
-        frappe.model.set_value(child.doctype, child.name, "uom", frm.batch_scanner_item.stock_uom);
-        frappe.model.set_value(child.doctype, child.name, "stock_uom", frm.batch_scanner_item.stock_uom);
-        frappe.model.set_value(child.doctype, child.name, "use_serial_batch_fields", 1);
-        frappe.model.set_value(child.doctype, child.name, "batch_no", frm.batch_scanner_current_batch || '');
+        child.item_code = frm.batch_scanner_item.item_code;
+        child.item_name = frm.batch_scanner_item.item_name || '';
+        child.description = (frm.batch_scanner_item.item_name && !frm.batch_scanner_item.description) ? frm.batch_scanner_item.item_name : (frm.batch_scanner_item.description || '');
+        child.warehouse = target_warehouse;
+        child.qty = qty;
+        if (stock_uom) {
+            child.uom = stock_uom;
+            child.stock_uom = stock_uom;
+        }
+        child.use_serial_batch_fields = 1;
+        child.batch_no = frm.batch_scanner_current_batch || '';
 
         frm.refresh_field("items");
+
         clear_scanner_data_delivery_note(frm);
 
-        frappe.show_alert({
-            message: 'تم إضافة الصنف بنجاح',
-            indicator: 'green'
-        });
+        frappe.show_alert({ message: 'تم إضافة الصنف بنجاح', indicator: 'green' });
     },
 
     validate: function(frm) {
@@ -7022,10 +7030,42 @@ frappe.ui.form.on('Delivery Note', {
                 let child = frm.add_child("items");
                 Object.keys(row).forEach(key => {
                     if (key !== 'name' && key !== '__islocal') {
-                        frappe.model.set_value(child.doctype, child.name, key, row[key]);
+                        child[key] = row[key];
                     }
                 });
             });
+            frm.refresh_field("items");
+        }
+
+        let changed = false;
+        let missing_item_codes = [];
+        frm.doc.items.forEach(row => {
+            if ((!row.uom || row.uom === "") && (row.stock_uom && row.stock_uom !== "")) {
+                frappe.model.set_value(row.doctype, row.name, "uom", row.stock_uom);
+                changed = true;
+            }
+            if ((!row.item_name || row.item_name === "") && row.item_code) {
+                missing_item_codes.push({doctype: row.doctype, name: row.name, item_code: row.item_code});
+            }
+        });
+
+        if (missing_item_codes.length) {
+            missing_item_codes.forEach(r => {
+                frappe.db.get_value('Item', r.item_code, ['item_name','description'], function(resp) {
+                    if (resp && resp.message) {
+                        if (resp.message.item_name) {
+                            frappe.model.set_value(r.doctype, r.name, "item_name", resp.message.item_name);
+                        }
+                        if (resp.message.description) {
+                            frappe.model.set_value(r.doctype, r.name, "description", resp.message.description);
+                        }
+                    }
+                });
+            });
+            changed = true;
+        }
+
+        if (changed) {
             frm.refresh_field("items");
         }
 
@@ -7121,6 +7161,53 @@ frappe.ui.form.on('Delivery Note', {
         frappe.after_ajax(() => {
             openSectionByText(frm, "النماذج الافتراضية", {interval: 200, maxAttempts: 25});
         });
+    }
+});
+
+frappe.ui.form.on('Delivery Note Item', {
+    item_code: function(frm, cdt, cdn) {
+        let row = locals[cdt][cdn];
+
+        if (row.item_code) {
+            setTimeout(() => {
+                if (row.stock_uom && !row.uom) {
+                    frappe.model.set_value(cdt, cdn, "uom", row.stock_uom);
+                }
+                if (!row.item_name) {
+                    frappe.db.get_value('Item', row.item_code, ['item_name','description'], function(r) {
+                        if (r && r.message) {
+                            if (r.message.item_name) {
+                                frappe.model.set_value(cdt, cdn, "item_name", r.message.item_name);
+                            }
+                            if (r.message.description) {
+                                frappe.model.set_value(cdt, cdn, "description", r.message.description);
+                            }
+                        }
+                    });
+                }
+            }, 300);
+        }
+    },
+
+    items_add: function(frm, cdt, cdn) {
+        let row = locals[cdt][cdn];
+        if (row.item_code) {
+            if (row.stock_uom && !row.uom) {
+                frappe.model.set_value(cdt, cdn, "uom", row.stock_uom);
+            }
+            if (!row.item_name) {
+                frappe.db.get_value('Item', row.item_code, ['item_name','description'], function(r) {
+                    if (r && r.message) {
+                        if (r.message.item_name) {
+                            frappe.model.set_value(cdt, cdn, "item_name", r.message.item_name);
+                        }
+                        if (r.message.description) {
+                            frappe.model.set_value(cdt, cdn, "description", r.message.description);
+                        }
+                    }
+                });
+            }
+        }
     }
 });
 
@@ -7223,7 +7310,8 @@ function show_warehouse_selection_dialog_delivery_note(frm, data, batch_no) {
                 item_name: data.item_name,
                 warehouse: selected_wh.warehouse,
                 qty: values.qty,
-                stock_uom: data.stock_uom
+                stock_uom: data.stock_uom,
+                uom: data.stock_uom
             };
 
             set_batch_data_delivery_note(frm, batch_data, batch_no, false);
@@ -7249,8 +7337,11 @@ function set_batch_data_delivery_note(frm, data, batch_no, is_single_warehouse) 
     if (frm.fields_dict['batch_scanner_qty_delivery_note']) {
         frm.set_value("batch_scanner_qty_delivery_note", data.qty || 0);
     }
+
+    let warehouse_value = data.warehouse || frm.doc.set_warehouse || frm.doc.batch_scanner_warehouse_delivery_note || '';
+
     if (frm.fields_dict['batch_scanner_warehouse_delivery_note']) {
-        frm.set_value("batch_scanner_warehouse_delivery_note", data.warehouse || '');
+        frm.set_value("batch_scanner_warehouse_delivery_note", warehouse_value);
     }
     if (frm.fields_dict['batch_scanner_item']) {
         frm.set_value("batch_scanner_item", data.item_code || '');
@@ -7262,7 +7353,7 @@ function set_batch_data_delivery_note(frm, data, batch_no, is_single_warehouse) 
     frappe.show_alert({
         message: `تم مسح الباتش بنجاح<br>
                   الصنف: ${data.item_code}<br>
-                  المخزن: ${data.warehouse || 'غير محدد'}<br>
+                  المخزن: ${warehouse_value || 'غير محدد'}<br>
                   الكمية: ${data.qty || 0}<br>
                   وحدة القياس: ${data.stock_uom}`,
         indicator: 'green'
@@ -7293,8 +7384,6 @@ function clear_scanner_data_delivery_note(frm) {
     frm.batch_scanner_item = null;
     frm.batch_scanner_current_batch = null;
 }
-
-
 
 
 

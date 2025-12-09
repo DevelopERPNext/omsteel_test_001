@@ -5228,13 +5228,8 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
 
 
 
-
 @frappe.whitelist()
-def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None):
-    """
-    Return item, item_name, warehouse and qty for a batch.
-    Returns warehouse-specific quantity only.
-    """
+def get_batch_item_details_type_dn(batch_no, company=None, delivery_note_name=None, set_warehouse=None):
     try:
         if not frappe.db.exists("Batch", batch_no):
             frappe.throw(_("الباتش {0} غير موجود").format(batch_no))
@@ -5245,9 +5240,14 @@ def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None
 
         stock_uom = frappe.db.get_value("Item", item_code, "stock_uom")
 
-        from_warehouse = None
-        if stock_entry_name and frappe.db.exists("Stock Entry", stock_entry_name):
-            from_warehouse = frappe.db.get_value("Stock Entry", stock_entry_name, "from_warehouse")
+        doc_set_warehouse = set_warehouse or None
+
+        if not doc_set_warehouse and delivery_note_name and frappe.db.exists("Delivery Note", delivery_note_name):
+            try:
+                doc = frappe.get_doc("Delivery Note", delivery_note_name)
+                doc_set_warehouse = doc.get("set_warehouse") or None
+            except Exception:
+                doc_set_warehouse = None
 
         warehouses_with_stock = frappe.db.sql("""
             SELECT 
@@ -5271,8 +5271,6 @@ def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None
         }, as_dict=1)
 
         if not warehouses_with_stock:
-            frappe.logger().debug(
-                f"No stock found with is_cancelled filter for batch {batch_no}, trying without filter")
             warehouses_with_stock = frappe.db.sql("""
                 SELECT 
                     warehouse,
@@ -5295,9 +5293,7 @@ def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None
 
         if not warehouses_with_stock:
             try:
-                frappe.logger().debug(f"Using get_batch_qty for batch {batch_no}")
                 from erpnext.stock.doctype.batch.batch import get_batch_qty
-
                 batch_qty_result = get_batch_qty(batch_no=batch_no, warehouse=None)
 
                 if batch_qty_result:
@@ -5319,10 +5315,8 @@ def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None
             except Exception as e:
                 frappe.logger().error(f"Error in get_batch_qty: {str(e)}")
 
-        frappe.logger().debug(f"Final warehouses found for batch {batch_no}: {warehouses_with_stock}")
-
-        if from_warehouse and warehouses_with_stock:
-            filtered = [w for w in warehouses_with_stock if w.get('warehouse') == from_warehouse]
+        if doc_set_warehouse and warehouses_with_stock:
+            filtered = [w for w in warehouses_with_stock if w.get('warehouse') == doc_set_warehouse]
             if filtered:
                 return {
                     "item_code": item_code,
@@ -5358,7 +5352,6 @@ def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None
                 "single_warehouse": True
             }
         else:
-            # frappe.msgprint(_("لا يوجد رصيد متاح للباتش {0}").format(batch_no), indicator='orange')
             return {
                 "item_code": item_code,
                 "item_name": item_name,
@@ -5372,7 +5365,7 @@ def get_batch_item_details_type_dn(batch_no, company=None, stock_entry_name=None
     except Exception as e:
         error_msg = str(e)
         frappe.log_error(
-            f"Error in get_batch_item_details_type_mt for batch {batch_no}: {error_msg}",
+            f"Error in get_batch_item_details_type_dn for batch {batch_no}: {error_msg}",
             "Batch Scanner Error"
         )
         frappe.throw(_("خطأ في جلب بيانات الباتش: {0}").format(error_msg))
