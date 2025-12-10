@@ -6884,44 +6884,109 @@ frappe.ui.form.on('Delivery Note', {
         }
     },
 
+
+
+//    refresh: function(frm) {
+//        reposition_batch_scanner_section_delivery_note(frm);
+//
+//        frm.trigger("handle_delivery_note_mode");
+//
+//        if (frm.fields_dict['batch_scanner_input_delivery_note'] && !frm.custom_buttons_attached) {
+//
+//
+//            let $field_wrapper = frm.fields_dict['batch_scanner_input_delivery_note'].$wrapper;
+//            $field_wrapper.css('position', 'relative');
+//
+//            let scan_btn_html = `
+//                <a class="btn-open no-decoration" title="Scan" id="btn_scan_batch"
+//                   style="position: absolute; left: 5px; top: 70%; transform: translateY(-50%); cursor: pointer;">
+//                    <svg class="icon icon-sm" aria-hidden="true">
+//                        <use href="#icon-scan"></use>
+//                    </svg>
+//                </a>`;
+//
+//            $field_wrapper.append(scan_btn_html);
+//
+//            $field_wrapper.find('#btn_scan_batch').on('click', function() {
+//                frappe.show_alert({
+//                    message: "جاهز لمسح الباركود",
+//                    indicator: 'blue'
+//                });
+//                frm.fields_dict['batch_scanner_input_delivery_note'].$input.focus();
+//            });
+//
+//            frm.fields_dict["batch_scanner_input_delivery_note"].$input.off('keydown').on('keydown', function(e) {
+//                if (e.which === 13) {
+//                    e.preventDefault();
+//                }
+//            });
+//
+//            frm.custom_buttons_attached = true;
+//        }
+//
+//        setup_batch_input_enter_key_delivery_note(frm);
+//    },
+
+
+
     refresh: function(frm) {
         reposition_batch_scanner_section_delivery_note(frm);
 
         frm.trigger("handle_delivery_note_mode");
 
-        if (frm.fields_dict['batch_scanner_input_delivery_note'] && !frm.custom_buttons_attached) {
+        if (frm.fields_dict['batch_scanner_input_delivery_note']) {
             let $field_wrapper = frm.fields_dict['batch_scanner_input_delivery_note'].$wrapper;
-            $field_wrapper.css('position', 'relative');
+            if ($field_wrapper && $field_wrapper.find('#btn_scan_batch').length === 0) {
 
-            let scan_btn_html = `
-                <a class="btn-open no-decoration" title="Scan" id="btn_scan_batch"
-                   style="position: absolute; left: 5px; top: 70%; transform: translateY(-50%); cursor: pointer;">
-                    <svg class="icon icon-sm" aria-hidden="true">
-                        <use href="#icon-scan"></use>
-                    </svg>
-                </a>`;
+                $field_wrapper.css('position', 'relative');
 
-            $field_wrapper.append(scan_btn_html);
+                let scan_btn_html = `
+                    <a class="btn-open no-decoration" title="Scan" id="btn_scan_batch"
+                       style="position: absolute; left: 5px; top: 70%; transform: translateY(-50%); cursor: pointer;">
+                        <svg class="icon icon-sm" aria-hidden="true">
+                            <use href="#icon-scan"></use>
+                        </svg>
+                    </a>`;
 
-            $field_wrapper.find('#btn_scan_batch').on('click', function() {
-                frappe.show_alert({
-                    message: "جاهز لمسح الباركود",
-                    indicator: 'blue'
+                $field_wrapper.append(scan_btn_html);
+
+                $field_wrapper.find('#btn_scan_batch').on('click', function() {
+                    frappe.show_alert({
+                        message: "جاهز لمسح الباركود",
+                        indicator: 'blue'
+                    });
+                    if (frm.fields_dict['batch_scanner_input_delivery_note'] && frm.fields_dict['batch_scanner_input_delivery_note'].$input) {
+                        frm.fields_dict['batch_scanner_input_delivery_note'].$input.focus();
+                    }
                 });
-                frm.fields_dict['batch_scanner_input_delivery_note'].$input.focus();
-            });
 
-            frm.fields_dict["batch_scanner_input_delivery_note"].$input.off('keydown').on('keydown', function(e) {
-                if (e.which === 13) {
-                    e.preventDefault();
+                if (frm.fields_dict["batch_scanner_input_delivery_note"] && frm.fields_dict["batch_scanner_input_delivery_note"].$input) {
+                    frm.fields_dict["batch_scanner_input_delivery_note"].$input.off('keydown').on('keydown', function(e) {
+                        if (e.which === 13) {
+                            e.preventDefault();
+                        }
+                    });
                 }
-            });
-
-            frm.custom_buttons_attached = true;
+            }
         }
 
         setup_batch_input_enter_key_delivery_note(frm);
     },
+
+
+
+    on_submit: function(frm) {
+        frm.custom_buttons_attached = false;
+
+        setTimeout(() => frm.refresh(), 100);
+    },
+
+    on_cancel: function(frm) {
+        frm.custom_buttons_attached = false;
+        setTimeout(() => frm.refresh(), 100);
+    },
+
+
 
     update_delivery_note_type_to_delivery_a_001(frm) {
         frm.trigger("handle_delivery_note_mode");
