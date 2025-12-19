@@ -7144,7 +7144,7 @@ frappe.ui.form.on('Delivery Note', {
             'batch_scanner_input_delivery_note', 'batch_scanner_qty_delivery_note', 'batch_scanner_warehouse_delivery_note',
             'batch_scanner_item', 'batch_scanner_current_batch',
             'btn_add_batch_item_delivery_note', 'items', 'items_section',
-            'update_delivery_note_type_to_delivery_a_001'
+            'update_delivery_note_type_to_delivery_a_001', 'return_against'
         ];
 
         if (!frm.doc.update_delivery_note_type_to_delivery_a_001) {
