@@ -7468,6 +7468,115 @@ function clear_scanner_data_delivery_note(frm) {
 
 
 
+// -----------------------------------------------------------------------
+// ========================================================================
+// ========================================================================
+// =======  START Sales Order Price Fetcher for Delivery Notes  ========
+
+
+
+
+frappe.ui.form.on("Delivery Note", {
+    validate: function(frm) {
+        frm.doc.items.forEach(function(item) {
+            if (item.item_code && frm.doc.customer && !item.__rate_fetched) {
+                item.__rate_fetched = true;
+
+                fetch_sales_order_rate(frm, item);
+            }
+        });
+    }
+});
+
+function fetch_sales_order_rate(frm, item) {
+    frappe.call({
+        method: "omsteel_test_001.omsteel_test_001.production_items_table.get_last_sales_order_rate",
+        args: {
+            item_code: item.item_code,
+            customer: frm.doc.customer
+        },
+        async: false,
+        callback: function(r) {
+            if (r.message) {
+                frappe.model.set_value(item.doctype, item.name, "rate", r.message);
+
+                frappe.show_alert({
+                    message: __('تم جلب سعر {0}: {1}', [item.item_code, r.message]),
+                    indicator: 'green'
+                }, 3);
+            }
+        }
+    });
+}
+
+
+
+// ------------------------------------
+
+//frappe.ui.form.on("Delivery Note Item", {
+//    validate: function(frm, cdt, cdn) {
+//        let row = locals[cdt][cdn];
+//
+//        if (!row.item_code || !frm.doc.customer) {
+//            return;
+//        }
+//
+//        frappe.call({
+//            method: "omsteel_test_001.omsteel_test_001.production_items_table.get_last_sales_order_rate",
+//            args: {
+//                item_code: row.item_code,
+//                customer: frm.doc.customer
+//            },
+//            callback: function(r) {
+//                if (r.message && r.message.rate) {
+//                    frappe.model.set_value(cdt, cdn, "rate", r.message.rate);
+//
+//                    if (r.message.batch_no) {
+//                        frappe.model.set_value(cdt, cdn, "batch_no", r.message.batch_no);
+//                    }
+//
+//                    frappe.show_alert({
+//                        message: __('آخر سعر من أمر البيع: {0}', [r.message.rate]),
+//                        indicator: 'green'
+//                    }, 5);
+//
+//                    frm.refresh_field("items");
+//                } else {
+//                    frappe.show_alert({
+//                        message: __('لم يتم العثور على سعر سابق لهذا الصنف'),
+//                        indicator: 'orange'
+//                    }, 5);
+//                }
+//            },
+//            error: function(r) {
+//                frappe.msgprint({
+//                    title: __('خطأ'),
+//                    message: __('حدث خطأ أثناء جلب السعر'),
+//                    indicator: 'red'
+//                });
+//            }
+//        });
+//    }
+//});
+
+// ------------------------------------
+
+
+
+
+// =======  END  Sales Order Price Fetcher for Delivery Notes ========
+// -----------------------------------------------------------------------
+// ========================================================================
+// ========================================================================
+
+
+
+// ===============================================================
+// ===============================================================
+
+
+
+
 
 
 

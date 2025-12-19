@@ -5978,6 +5978,80 @@ def return_batches_on_cancel(doc, method=None):
 
 
 
+# ========================================================================
+# ========================================================================
+
+
+
+
+
+# ========================================================================
+# ========================================================================
+# =====  START  Sales Order Price Fetcher for Delivery Notes  =======
+
+
+
+
+@frappe.whitelist()
+def get_last_sales_order_rate(item_code, customer=None):
+    """Return latest rate from Sales Order Item for specific customer and item"""
+
+    is_app_active = frappe.db.get_single_value("activating_price_from_so_to_delivery_note",
+                                               "activating_the_price_from_the_so_to_delivery_note")
+
+    if not is_app_active:
+        return {"success": True, "message": "Feature deactivated — skipping bundle creation"}
+
+    if not is_app_active:
+        return
+
+
+    if not item_code:
+        return None
+
+    query = """
+        SELECT soi.rate
+        FROM `tabSales Order Item` soi
+        INNER JOIN `tabSales Order` so ON soi.parent = so.name
+        WHERE soi.item_code = %(item_code)s
+        AND so.docstatus = 1
+    """
+
+    params = {"item_code": item_code}
+
+    if customer:
+        query += " AND so.customer = %(customer)s"
+        params["customer"] = customer
+
+    query += """
+        ORDER BY so.transaction_date DESC, so.creation DESC
+        LIMIT 1
+    """
+
+    result = frappe.db.sql(query, params, as_dict=True)
+
+    if result and len(result) > 0:
+        return result[0].rate
+
+    return None
+
+
+
+
+
+# =====  END   Sales Order Price Fetcher for Delivery Notes =======
+# ========================================================================
+# ========================================================================
+
+
+
+
+
+
+# ========================================================================
+# ========================================================================
+
+
 
 
 
