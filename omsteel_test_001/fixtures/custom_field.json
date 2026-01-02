@@ -585,5 +585,68 @@
    "insert_after": "batch_scanner_qty_delivery_note",
    "depends_on": "eval:doc.update_delivery_note_type_to_delivery_a_001=== 1",
    "sync_on_migrate": 1
- }
+ },
+  {
+  "doctype": "Custom Field",
+  "dt": "Work Order",
+  "module": "Omsteel Test 001",
+  "name": "shift_type_a_010",
+  "fieldname": "shift_type_a_010",
+  "fieldtype": "Link",
+  "label": "إختيار الوردية",
+  "options": "shift_type",
+  "insert_after": "calculate_difference_qty_a_010",
+  "allow_on_submit": 0,
+  "read_only": 0,
+  "reqd": 0,
+  "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "production_downtime_tab_break",
+    "fieldname": "production_downtime_tab_break",
+    "fieldtype": "Tab Break",
+    "label": "Production Downtime",
+    "insert_after": "manufacture_khattab_a_01_a",
+    "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "production_downtime_section_break",
+    "fieldname": "production_downtime_section_break",
+    "fieldtype": "Section Break",
+    "label": "Downtime Details",
+    "insert_after": "production_downtime_tab_break",
+    "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "stop_reason",
+    "fieldname": "stop_reason",
+    "fieldtype": "Select",
+    "label": "Stop Reason",
+    "insert_after": "production_downtime_section_break",
+    "options": "Excessive machine set up time\nUnplanned machine maintenance\nOn-machine press checks\nMachine operator errors\nMachine malfunction\nElectricity down\nOther",
+    "sync_on_migrate": 1
+  },
+ {
+   "doctype": "Custom Field",
+   "dt": "Work Order",
+   "module": "Omsteel Test 001",
+   "name": "production_downtime_khattab_a_01_a_01_a",
+   "fieldname": "production_downtime_khattab_a_01_a_01_a",
+   "fieldtype": "Table",
+   "label": "Table Production Downtime Khattab_a_01_a",
+   "options": "production_downtime_khattab_a_01",
+   "insert_after": "stop_reason",
+   "allow_on_submit": 1,
+   "read_only": 0,
+   "sync_on_migrate": 1
+  }
 ]
