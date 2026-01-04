@@ -26,7 +26,7 @@
   },
   {
    "fieldname": "qty_a",
-   "fieldtype": "Data",
+   "fieldtype": "Float",
    "in_filter": 1,
    "in_global_search": 1,
    "in_list_view": 1,
@@ -65,7 +65,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2025-10-05 16:29:54.895612",
+ "modified": "2026-01-04 15:05:52.676809",
  "modified_by": "m.khatab@punditnet.com",
  "module": "Omsteel Test 001",
  "name": "material_transfer_for_manufacture_khattab_a_01",
