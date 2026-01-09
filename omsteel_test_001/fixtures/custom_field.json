@@ -648,5 +648,20 @@
    "allow_on_submit": 1,
    "read_only": 0,
    "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "split_manufacturing_qty_based_on_selection",
+    "fieldname": "split_manufacturing_qty_based_on_selection",
+    "fieldtype": "Float",
+    "label": "تقسيم كمية التصنيع للمنتج التام بناءً على الاختيار",
+    "insert_after": "calculate_difference_qty_a_010",
+    "description": "تقسيم كمية التصنيع للمنتج التام بناءً على الاختيار",
+    "default": 0,
+    "allow_on_submit": 1,
+    "read_only": 1,
+    "sync_on_migrate": 1
   }
 ]

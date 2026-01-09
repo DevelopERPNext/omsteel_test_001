@@ -7661,6 +7661,204 @@ frappe.ui.form.on("Work Order", {
 
 
 
+// -----------------------------------------------------------------------
+// ========================================================================
+// ========================================================================
+// =======  START  Sync Popup Quantity to Custom Field in Work Order "split_manufacturing_qty_based_on_selection" ========
+
+
+
+
+frappe.ui.form.on('Work Order', {
+    refresh: function(frm) {
+        $(document).off('shown.bs.modal.wo_qty_monitor');
+
+        $(document).on('shown.bs.modal.wo_qty_monitor', function(e) {
+            var $modal = $(e.target);
+
+            var $qty_field = $modal.find('[data-fieldname="qty"] input');
+            var $process_loss_field = $modal.find('[data-fieldname="consider_process_loss"]');
+
+            if (frm.doc.doctype === 'Work Order' && $qty_field.length > 0) {
+
+                var sync_and_save = function() {
+                    var qty_val = parseFloat($qty_field.val());
+                    if (!isNaN(qty_val)) {
+
+                        frm.set_value('split_manufacturing_qty_based_on_selection', qty_val);
+
+                        frappe.call({
+                            method: "frappe.client.set_value",
+                            args: {
+                                doctype: "Work Order",
+                                name: frm.doc.name,
+                                fieldname: "split_manufacturing_qty_based_on_selection",
+                                value: qty_val
+                            },
+                            callback: function(r) {
+                                if(!r.exc) {
+                                    console.log("Split Qty Saved: " + qty_val);
+                                }
+                            }
+                        });
+                    }
+                };
+
+
+                $modal.find('.btn-primary').on('click', function() {
+                    setTimeout(sync_and_save, 200);
+                });
+            }
+        });
+    }
+});
+
+
+
+
+
+
+frappe.ui.form.on('Work Order', {
+    refresh: function(frm) {
+        frm.remove_custom_button('اهلاك المواد');
+    }
+});
+
+
+
+
+
+
+
+
+// =======  END  Sync Popup Quantity to Custom Field in Work Order "split_manufacturing_qty_based_on_selection" ========
+// -----------------------------------------------------------------------
+// ========================================================================
+// ========================================================================
+
+
+
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+
+
+
+// ----------------------------------------------------------------
+// ----------------------------------------------------------------
+
+
+
+
+// -----------------------------------------------------------------------
+// ========================================================================
+// ========================================================================
+// =======  START  Retrieve Qty To Manufacture From Work Order document "split_manufacturing_qty_based_on_selection" ========
+
+
+
+
+
+frappe.ui.form.on("Stock Entry", {
+    refresh: function(frm) {
+        if (frm.doc.docstatus === 0 && frm.doc.stock_entry_type === 'Manufacture' && frm.doc.bom_check === 0) {
+
+            const btn = frm.add_custom_button(__('BOM_v2'), function() {
+
+                let process_update = function() {
+                    btn.prop('disabled', true);
+
+                    frappe.call({
+                        method: "omsteel_test_001.omsteel_test_001.production_items_table.update_stock_entry_items_v2",
+                        args: {
+                            "doc": frm.doc.name
+                        },
+                        freeze: true,
+                        freeze_message: __("جاري تحديث المواد..."),
+                        callback: function(response) {
+                            btn.prop('disabled', false);
+                            if (!response.exc) {
+                                if (response.message) {
+                                    frappe.show_alert({
+                                        message: __(response.message),
+                                        indicator: 'green'
+                                    });
+                                }
+                                frm.reload_doc();
+                            }
+                        },
+                        error: function(err) {
+                            console.error("Error updating stock entry items:", err);
+                            frappe.show_alert({ message: __("حدث خطأ أثناء التحديث"), indicator: 'red' });
+                            btn.prop('disabled', false);
+                        }
+                    });
+
+                };
+
+                if (frm.is_new()) {
+                    frappe.confirm(__("يجب حفظ المستند أولاً قبل تحديث المواد. هل تريد الحفظ والمتابعة؟"), function() {
+                        frm.save().then(() => {
+                            process_update();
+                        });
+                    });
+                } else {
+                    if (frm.is_dirty()) {
+                        frappe.msgprint(__("الرجاء حفظ التغييرات المعلقة أولاً."));
+                    } else {
+                        process_update();
+                    }
+                }
+            });
+
+            btn.addClass('btn-warning').css({
+                'color': 'white',
+                'font-weight': 'bold',
+                'background-color': '#274472'
+            });
+        }
+    }
+});
+
+
+
+
+
+
+
+
+// =======  END  Retrieve Qty To Manufacture From Work Order document "split_manufacturing_qty_based_on_selection" ========
+// -----------------------------------------------------------------------
+// ========================================================================
+// ========================================================================
+
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+
+
+
+
+
+// ----------------------------------------------------------------
+// ----------------------------------------------------------------
+
+
+
+
+
+// ===============================================================
+// ===============================================================
+
+
 
 
 
