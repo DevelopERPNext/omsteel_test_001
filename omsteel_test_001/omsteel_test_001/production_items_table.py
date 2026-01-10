@@ -6070,26 +6070,31 @@ def get_last_sales_order_rate(item_code, customer=None):
 
 
 
-@frappe.whitelist(allow_guest=True)
+
+@frappe.whitelist()
 def update_stock_entry_items_v2(doc, method=None):
     """
-    Stock Entry (Manufacture) - Split Qty :
-    - split_manufacturing_qty_based_on_selection - Alert
-    - Finished + Scrap + Raw Materials - BOM (items.qty + scrap_items.stock_qty) - bom.quantity
-    - Split <= calculate_difference_qty_a_010 - Work Order
-    - Work Order update:
-        calculate_difference_qty_a_010 = calculate_difference_qty_a_010 - split
-        split_manufacturing_qty_based_on_selection = 0
+        Stock Entry (Manufacture) - Split Qty :
+        - split_manufacturing_qty_based_on_selection - Alert
+        - Finished + Scrap + Raw Materials - BOM (items.qty + scrap_items.stock_qty) - bom.quantity
+        - Split <= calculate_difference_qty_a_010 - Work Order
+        - Work Order update:
+            calculate_difference_qty_a_010 = calculate_difference_qty_a_010 - split
+            split_manufacturing_qty_based_on_selection = 0
     """
-
     # -------------------------
     # Load Stock Entry
     # -------------------------
+    manual_call = False
     if isinstance(doc, str):
         doc = frappe.get_doc("Stock Entry", doc)
+        manual_call = True
 
     if doc.stock_entry_type != "Manufacture":
         return
+
+    if doc.docstatus != 0:
+        frappe.throw("لا يمكن التعديل على Stock Entry بعد Submit.")
 
     if not doc.work_order:
         frappe.throw("Work Order غير موجود في Stock Entry")
@@ -6097,16 +6102,6 @@ def update_stock_entry_items_v2(doc, method=None):
     if not doc.bom_no:
         frappe.throw("BOM No غير موجود في Stock Entry")
 
-
-    manufacturing_settings_doc_single = frappe.db.get_single_value(
-        "Manufacturing Settings",
-        "material_consumption"
-    )
-
-    frappe.msgprint(str(manufacturing_settings_doc_single),alert=True)
-
-    if manufacturing_settings_doc_single == 0:
-        return
     # -------------------------
     # bom_check
     # -------------------------
@@ -6115,50 +6110,28 @@ def update_stock_entry_items_v2(doc, method=None):
         return
 
     # -------------------------
-    # Load Work Order fields
+    # Load Work Order + Split input qty
     # -------------------------
-
-    wo_vals = frappe.db.get_value(
-        "Work Order",
-        doc.work_order,
-        [
-            "name",
-            "split_manufacturing_qty_based_on_selection",
-            "calculate_difference_qty_a_010",
-            "fg_warehouse",
-            "wip_warehouse",
-            "scrap_warehouse",
-        ],
-        as_dict=True,
-    )
-
-    if not wo_vals:
-        frappe.throw("Work Order غير موجود")
-
-    split_qty_selection = flt(wo_vals.split_manufacturing_qty_based_on_selection)
-    diff_qty = flt(wo_vals.calculate_difference_qty_a_010)
-
     wo = frappe.get_doc("Work Order", doc.work_order)
 
-    split_qty_selection = flt(getattr(wo, "split_manufacturing_qty_based_on_selection", 0))
+    split_selection = flt(getattr(wo, "split_manufacturing_qty_based_on_selection", 0))
     diff_qty = flt(getattr(wo, "calculate_difference_qty_a_010", 0))
 
+    # split_input_qty = RM_Qty /Separated Qty
+    split_input_qty = split_selection if split_selection > 0 else diff_qty
 
+    if split_input_qty <= 0:
+        frappe.throw("لا يوجد Split Qty (ولا calculate_difference_qty_a_010) أكبر من صفر في أمر الشغل.")
 
-    # [Requirement 1]
-    frappe.msgprint(f"Split Selection Qty: {split_qty_selection}", alert=True)
-
-
-    # (1) Alert
-    frappe.msgprint(f"split_manufacturing_qty_based_on_selection = {split_qty_selection}", alert=True)
-
-    if split_qty_selection <= 0:
-        frappe.throw("يجب إدخال قيمة split_manufacturing_qty_based_on_selection في أمر الشغل (أكبر من صفر).")
+    # Warehouses
+    fg_warehouse = getattr(wo, "fg_warehouse", None)
+    wip_warehouse = getattr(wo, "wip_warehouse", None)
+    scrap_warehouse = getattr(wo, "scrap_warehouse", None)
 
     # # (2) calculate_difference_qty_a_010
-    # if split_qty_selection > diff_qty:
+    # if split_selection > diff_qty:
     #     frappe.throw(
-    #         f"لا يمكن أن تتعدى قيمة Split ({split_qty_selection}) قيمة calculate_difference_qty_a_010 ({diff_qty}) في أمر الشغل."
+    #         f"لا يمكن أن تتعدى قيمة Split ({split_selection}) قيمة calculate_difference_qty_a_010 ({diff_qty}) في أمر الشغل."
     #     )
 
     # -------------------------
@@ -6168,213 +6141,144 @@ def update_stock_entry_items_v2(doc, method=None):
     bom_fg_qty = flt(bom.quantity) or 1.0
     bom_total_cost = flt(getattr(bom, "total_cost", 0))
 
-    # Warehouses from Work Order
-    fg_warehouse = getattr(wo, "fg_warehouse", None)
-    wip_warehouse = getattr(wo, "wip_warehouse", None)
-    scrap_warehouse = getattr(wo, "scrap_warehouse", None)
+    # --------------------------
 
-    # ---------------------------------------------------------
-    # Helper: get max idx once
-    # ---------------------------------------------------------
-    max_idx = frappe.db.sql(
-        "SELECT IFNULL(MAX(idx), 0) FROM `tabStock Entry Detail` WHERE parent=%s",
-        (doc.name,),
-    )[0][0] or 0
+    # # Price to FG
+    # fg_unit_cost = (bom_total_cost / bom_fg_qty) if bom_fg_qty else 0
 
-    def next_idx():
-        nonlocal max_idx
-        max_idx += 1
-        return max_idx
+    receipt_rate = flt(getattr(bom, "total_cost", 0))
+    if receipt_rate <= 0:
+        frappe.throw(f"BOM.total_cost = {receipt_rate}. لازم تعمل Update Cost للـ BOM.")
 
-    def apply_uom_and_transfer_qty(row_dict, item_code, qty, uom=None):
+    # --------------------------
+
+    # -------------------------
+    # Determine "basis raw item" (WO Required Items)
+    # -------------------------
+    basis_item_code = None
+    if getattr(wo, "required_items", None):
+        basis_item_code = wo.required_items[0].item_code
+
+    if not basis_item_code:
+        frappe.throw("لا يوجد Required Items في أمر الشغل لتحديد خام الأساس.")
+
+    basis_bom_qty = flt(
+        frappe.db.get_value("BOM Item", {"parent": doc.bom_no, "item_code": basis_item_code}, "qty") or 0
+    )
+    if basis_bom_qty <= 0:
+        frappe.throw(f"خام الأساس {basis_item_code} غير موجود في BOM Items أو كميته = 0.")
+
+    factor = split_input_qty / basis_bom_qty
+
+    # -------------------------
+    # Helpers UOM / CF
+    # -------------------------
+    def get_stock_uom_and_cf(item_code, uom):
         stock_uom = frappe.db.get_value("Item", item_code, "stock_uom")
         if not stock_uom:
             frappe.throw(f"Stock UOM غير موجود للصنف: {item_code}")
 
-        uom = uom or stock_uom
+        if not uom:
+            uom = stock_uom
 
         if uom == stock_uom:
-            cf = 1.0
-        else:
-            cf = flt(
-                frappe.db.get_value(
-                    "UOM Conversion Detail",
-                    {"parent": item_code, "uom": uom},
-                    "conversion_factor",
-                )
-            )
-            if not cf:
-                frappe.throw(
-                    f"Conversion Factor غير معرف للصنف {item_code} للوحدة {uom} (Stock UOM: {stock_uom})"
-                )
+            return stock_uom, 1.0
 
-        row_dict.update({
-            "uom": uom,
-            "stock_uom": stock_uom,
-            "conversion_factor": cf,
-            "transfer_qty": flt(qty) * flt(cf),
-        })
-
-    # =========================================================
-    # A) Finished Item = split
-    # =========================================================
-    finished_row = frappe.get_all(
-        "Stock Entry Detail",
-        filters={"parent": doc.name, "is_finished_item": 1},
-        fields=["name", "item_code"],
-        limit=1,
-    )
-
-    # if finished_row:
-    #     frappe.db.set_value(
-    #         "Stock Entry Detail",
-    #         finished_row[0]["name"],
-    #         {
-    #             "qty": split_qty_selection,
-    #             "basic_rate": bom_total_cost,
-    #             "valuation_rate": bom_total_cost,
-    #             "basic_amount": bom_total_cost * split_qty_selection,
-    #             "amount": bom_total_cost * split_qty_selection,
-    #             "t_warehouse": fg_warehouse,
-    #         },
-    #     )
-
-    if finished_row:
-        update = {
-            "qty": split_qty_selection,
-            "basic_rate": bom_total_cost,
-            "valuation_rate": bom_total_cost,
-            "basic_amount": bom_total_cost * split_qty_selection,
-            "amount": bom_total_cost * split_qty_selection,
-            "t_warehouse": fg_warehouse,
-        }
-
-        apply_uom_and_transfer_qty(
-            update,
-            finished_row[0]["item_code"],
-            split_qty_selection,
-            uom=getattr(bom, "uom", None),
+        cf = flt(
+            frappe.db.get_value(
+                "UOM Conversion Detail",
+                {"parent": item_code, "uom": uom},
+                "conversion_factor",
+            ) or 0
         )
+        if not cf:
+            frappe.throw(f"Conversion Factor غير معرف للصنف {item_code} للوحدة {uom} (Stock UOM: {stock_uom})")
+        return stock_uom, cf
 
-        frappe.db.set_value("Stock Entry Detail", finished_row[0]["name"], update)
-    else:
-        if not getattr(bom, "item", None):
-            frappe.throw("لا يمكن إنشاء Finished Item لأن BOM.item غير موجود.")
-
-        row = frappe.get_doc(
-            {
-                "doctype": "Stock Entry Detail",
-                "idx": next_idx(),
-                "parent": doc.name,
-                "parenttype": "Stock Entry",
-                "parentfield": "items",
-                "item_code": bom.item,
-                "item_name": getattr(bom, "item_name", None),
-                "qty": split_qty_selection,
-                "uom": getattr(bom, "uom", None),
-                "stock_uom": getattr(bom, "uom", None),
-                "conversion_factor": 1,
-                "is_finished_item": 1,
-                "is_scrap_item": 0,
-                "basic_rate": bom_total_cost,
-                "valuation_rate": bom_total_cost,
-                "basic_amount": bom_total_cost * split_qty_selection,
-                "amount": bom_total_cost * split_qty_selection,
-                "t_warehouse": fg_warehouse,
-            }
-        )
-        row.insert(ignore_permissions=True)
+    def append_row(row):
+        stock_uom, cf = get_stock_uom_and_cf(row["item_code"], row.get("uom"))
+        row["stock_uom"] = stock_uom
+        row["conversion_factor"] = cf
+        row["transfer_qty"] = flt(row.get("qty")) * cf
+        doc.append("items", row)
 
     # =========================================================
-    # B) Scrap Items = split (% BOM)
+    # Rebuild items from BOM (Finished + Scrap + Raw)
     # =========================================================
-    frappe.db.delete("Stock Entry Detail", {"parent": doc.name, "is_scrap_item": 1})
+    doc.set("items", [])
 
-    for s in getattr(bom, "scrap_items", []) or []:
-        scrap_qty = 0
-        if bom_fg_qty > 0:
-            scrap_qty = (flt(s.stock_qty) / bom_fg_qty) * split_qty_selection
+    # A) Finished Item qty from BOM based on factor
+    finished_qty = bom_fg_qty * factor
 
+    append_row({
+        "item_code": bom.item,
+        "item_name": getattr(bom, "item_name", None),
+        "qty": finished_qty,
+        "uom": getattr(bom, "uom", None),
+        "is_finished_item": 1,
+        "is_scrap_item": 0,
+        "t_warehouse": fg_warehouse,
+        "basic_rate": receipt_rate,
+        "valuation_rate": receipt_rate,
+        "basic_amount": receipt_rate * finished_qty,
+        "amount": receipt_rate * finished_qty,
+        "bom_no": doc.bom_no,
+    })
+
+    # B) Scrap from BOM Scrap Item
+    for s in (getattr(bom, "scrap_items", []) or []):
+        scrap_qty = flt(s.stock_qty) * factor
         if scrap_qty <= 0:
             continue
 
-        row_dict  = frappe.get_doc(
-            {
-                "doctype": "Stock Entry Detail",
-                "idx": next_idx(),
-                "parent": doc.name,
-                "parenttype": "Stock Entry",
-                "parentfield": "items",
-                "item_code": s.item_code,
-                "item_name": s.item_name,
-                "qty": scrap_qty,
-                "uom": s.stock_uom,
-                "stock_uom": s.stock_uom,
-                "conversion_factor": 1,
-                "is_finished_item": 0,
-                "is_scrap_item": 1,
-                "bom_no": doc.bom_no,
-                "basic_rate": bom_total_cost,
-                "valuation_rate": bom_total_cost,
-                "basic_amount": bom_total_cost * scrap_qty,
-                "amount": bom_total_cost * scrap_qty,
-                "t_warehouse": scrap_warehouse,
-            }
-        )
-        apply_uom_and_transfer_qty(row_dict, s.item_code, scrap_qty, uom=getattr(s, "stock_uom", None))
-        row = frappe.get_doc(row_dict)
-        row.insert(ignore_permissions=True)
+        scrap_rate = flt(getattr(s, "rate", 0)) or receipt_rate
 
-    # =========================================================
-    # C) Raw Materials = BOM.items.qty  + split
-    # =========================================================
-    frappe.db.delete(
-        "Stock Entry Detail",
-        {"parent": doc.name, "is_finished_item": 0, "is_scrap_item": 0},
-    )
+        append_row({
+            "item_code": s.item_code,
+            "item_name": s.item_name,
+            "qty": scrap_qty,
+            "uom": getattr(s, "stock_uom", None) or getattr(s, "uom", None),
+            "is_finished_item": 0,
+            "is_scrap_item": 1,
+            "s_warehouse": wip_warehouse,
+            "t_warehouse": scrap_warehouse,
+            "basic_rate": scrap_rate,
+            "valuation_rate": scrap_rate,
+            "basic_amount": scrap_rate * scrap_qty,
+            "amount": scrap_rate * scrap_qty,
+            "bom_no": doc.bom_no,
+        })
 
-    for bi in getattr(bom, "items", []) or []:
-        rm_qty = 0
-        if bom_fg_qty > 0:
-            rm_qty = (flt(bi.qty) / bom_fg_qty) * split_qty_selection
-
+    # C) Raw Materials from BOM Item
+    for bi in (getattr(bom, "items", []) or []):
+        rm_qty = flt(bi.qty) * factor
         if rm_qty <= 0:
             continue
 
-        rate = flt(getattr(bi, "rate", 0))
-        uom = getattr(bi, "uom", None)
+        rm_rate = flt(getattr(bi, "rate", 0))
+        if not rm_rate:
+            rm_rate = flt(frappe.db.get_value("Item", bi.item_code, "valuation_rate") or 0) or fg_unit_cost
 
-        row_dict = frappe.get_doc(
-            {
-                "doctype": "Stock Entry Detail",
-                "idx": next_idx(),
-                "parent": doc.name,
-                "parenttype": "Stock Entry",
-                "parentfield": "items",
-                "item_code": bi.item_code,
-                "item_name": bi.item_name,
-                "qty": rm_qty,
-                "uom": uom,
-                "stock_uom": uom,
-                "conversion_factor": 1,
-                "is_finished_item": 0,
-                "is_scrap_item": 0,
-                "s_warehouse": wip_warehouse,
-                "basic_rate": rate,
-                "valuation_rate": rate,
-                "basic_amount": rate * rm_qty,
-                "amount": rate * rm_qty,
-            }
-        )
-        apply_uom_and_transfer_qty(row_dict, bi.item_code, rm_qty, uom=getattr(bi, "uom", None))
-        row = frappe.get_doc(row_dict)
-        row.insert(ignore_permissions=True)
+        append_row({
+            "item_code": bi.item_code,
+            "item_name": bi.item_name,
+            "qty": rm_qty,
+            "uom": getattr(bi, "uom", None),
+            "is_finished_item": 0,
+            "is_scrap_item": 0,
+            "s_warehouse": wip_warehouse,
+            "basic_rate": rm_rate,
+            "valuation_rate": rm_rate,
+            "basic_amount": rm_rate * rm_qty,
+            "amount": rm_rate * rm_qty,
+            "bom_no": doc.bom_no,
+        })
 
-
-
+    doc.bom_check = 1
 
     # =========================================================
-    # D) Work Order fields
+    # Update Work Order fields
+    # (split_input_qty)
     # =========================================================
     frappe.db.sql(
         """
@@ -6386,31 +6290,22 @@ def update_stock_entry_items_v2(doc, method=None):
             modified_by = %(user)s
         WHERE name = %(wo)s
         """,
-        {
-            "split": split_qty_selection,
-            "user": frappe.session.user,
-            "wo": wo_vals.name,
-        },
+        {"split": split_input_qty, "user": frappe.session.user, "wo": wo.name},
     )
 
-    # frappe.db.commit()
+    if manual_call:
+        doc.save(ignore_permissions=True)
+        frappe.db.commit()
 
-    frappe.clear_document_cache("Work Order", wo_vals.name)
-    wo_after = frappe.db.get_value(
-        "Work Order",
-        wo_vals.name,
-        ["calculate_difference_qty_a_010", "split_manufacturing_qty_based_on_selection"],
-        as_dict=True,
-    )
-
-    # # bom_check
-    # frappe.db.set_value("Stock Entry", doc.name, "bom_check", 1)
-
-    doc.reload()
     frappe.msgprint(
-        f"Done",
-        alert=True,
+        f"Updated from BOM. split_input_qty={split_input_qty}, factor={factor}, finished_qty={finished_qty}",
+        alert=True
     )
+
+
+
+
+
 
 
 

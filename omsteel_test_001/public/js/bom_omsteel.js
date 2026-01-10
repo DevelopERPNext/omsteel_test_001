@@ -7790,6 +7790,53 @@ frappe.ui.form.on("Stock Entry", {
                                 }
                                 frm.reload_doc();
                             }
+
+
+
+////                            -----------------------------------------
+//
+//
+//
+//                           frappe.call({
+//                            method: "omsteel_test_001.omsteel_test_001.production_items_table.create_outward_batch_bundle_for_manufacture",
+//                            args: {
+//                                "doc": frm.doc.name
+//                            },
+//                            callback: function(r) {
+//                                if (r.message && r.message.success) {
+//                                    frappe.show_alert({
+//                                        message: __('Bundles created: {0}', [r.message.bundles_created]),
+//                                        indicator: 'green'
+//                                    });
+//
+//                                    frm.reload_doc();
+//                                    // window.location.reload();
+//
+//                                } else {
+//
+//                                    const err_msg = (r.message && r.message.error) ? r.message.error : __("Failed to create bundles");
+//                                    frappe.show_alert({
+//                                        message: err_msg,
+//                                        indicator: 'red'
+//                                    });
+//
+//                                    console.error("create_outward_batch_bundle_for_manufacture response:", r);
+//                                }
+//
+//
+//                                btn.prop('disabled', false);
+//                            },
+//                            error: function(err) {
+//                                console.error("Error creating bundles:", err);
+//                                frappe.show_alert({ message: __("Error creating bundles"), indicator: 'red' });
+//                                btn.prop('disabled', false);
+//                            }
+//                        });
+//
+////                            -----------------------------------------
+
+
+
                         },
                         error: function(err) {
                             console.error("Error updating stock entry items:", err);
