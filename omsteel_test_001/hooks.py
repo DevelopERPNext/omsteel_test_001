@@ -271,7 +271,11 @@ doc_events = {
         ],
         "on_submit": [
             "omsteel_test_001.omsteel_test_001.production_items_table.update_work_order_material_transfer",
-            # "omsteel_test_001.omsteel_test_001.production_items_table.create_outward_batch_bundle_for_manufacture",
+            # "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
+            # # "omsteel_test_001.omsteel_test_001.production_items_table.create_outward_batch_bundle_for_manufacture",
+        ],
+        "before_submit": [
+            "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
         ],
         "on_cancel": "omsteel_test_001.omsteel_test_001.production_items_table.return_batches_on_cancel",
         "on_trash": "omsteel_test_001.omsteel_test_001.production_items_table.return_batches_on_cancel",

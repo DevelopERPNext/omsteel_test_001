@@ -148,107 +148,110 @@ def get_stock_and_rate_standard_valuation_rate(doc_name):
     Called from Update Rate and Availability button.
     """
 
-    if isinstance(doc_name, str):
-        doc = frappe.get_doc("Stock Entry", doc_name)
+    pass
 
-        stock_entry_items = frappe.get_all(
-            "Stock Entry Detail",
-            filters={"parent": doc_name, "is_finished_item": 1},
-            fields=["name", "basic_rate", "standard_valuation_rate", "valuation_rate", "basic_amount", "qty", "amount"]
-        )
 
-        # if not stock_entry_items:
-        #     # # frappe.msgprint(_("No finished items found to update rate."), alert=True)
-        #     return
-
-        if stock_entry_items:
-            # new_basic_rate_2 = stock_entry_items[0].get("basic_rate")
-
-            # for item in stock_entry_items:
-            #     query = """
-            #         UPDATE `tabStock Entry Detail`
-            #         SET standard_valuation_rate = %s
-            #         WHERE name = %s
-            #     """
-            #     params = (new_basic_rate_2, item.get("name"))
-            #     frappe.db.sql(query, params)
-            #
-            # frappe.db.commit()
-
-            # =================================
-            for item in stock_entry_items:
-                new_basic_amount = flt(item.get("valuation_rate") * item.get("qty"))
-
-                frappe.db.sql("""
-                                            UPDATE `tabStock Entry Detail`
-                                            SET basic_rate = %s, basic_amount = %s, amount = %s
-                                            WHERE name = %s
-                                        """,
-                              (item.get("valuation_rate"), new_basic_amount, new_basic_amount, item.get("name")))
-
-            frappe.db.commit()
-
-        # =========   Raw Materials  ===================
-        stock_entry_items_raw_materials = frappe.get_all(
-            "Stock Entry Detail",
-            filters={"parent": doc_name, "is_finished_item": 0, "is_scrap_item": 0},
-            fields=["name", "basic_rate", "standard_valuation_rate", "valuation_rate", "basic_amount", "qty", "amount"]
-        )
-
-        if stock_entry_items_raw_materials:
-            for item_rm in stock_entry_items_raw_materials:
-                new_basic_amount_rm = flt(item_rm.get("valuation_rate") * item_rm.get("qty"))
-
-                frappe.db.sql("""
-                                                    UPDATE `tabStock Entry Detail`
-                                                    SET basic_rate = %s, basic_amount = %s, amount = %s
-                                                    WHERE name = %s
-                                                """,
-                              (item_rm.get("valuation_rate"), new_basic_amount_rm, new_basic_amount_rm, item_rm.get("name")))
-
-            frappe.db.commit()
-
-        # else:
-        #     pass
-
-        # =========   ReCalc. Total Value Difference (Incoming - Outgoing)  ===================
-        # Calculate total_incoming_value (Finished Items + Scrap Items)
-        total_incoming = frappe.db.sql("""
-                        SELECT SUM(basic_amount) 
-                        FROM `tabStock Entry Detail` 
-                        WHERE 
-                            parent = %s 
-                            AND (is_finished_item = 1 OR is_scrap_item = 1)
-                    """, doc_name)[0][0] or 0
-
-        # Calculate total_outgoing_value (Raw Materials)
-        total_outgoing = frappe.db.sql("""
-                        SELECT SUM(basic_amount) 
-                        FROM `tabStock Entry Detail` 
-                        WHERE 
-                            parent = %s 
-                            AND is_finished_item = 0 
-                            AND is_scrap_item = 0
-                    """, doc_name)[0][0] or 0
-
-        # Update Stock Entry fields
-        frappe.db.set_value("Stock Entry", doc_name, {
-            "total_incoming_value": flt(total_incoming, 4),
-            "total_outgoing_value": flt(total_outgoing, 4),
-            "value_difference": flt(total_incoming - total_outgoing, 4)
-        })
-
-        frappe.db.commit()
-
-        return {
-            "total_incoming_value": flt(total_incoming, 4),
-            "total_outgoing_value": flt(total_outgoing, 4),
-            "value_difference": flt(total_incoming - total_outgoing, 4)
-        }
-
-    else:
-        pass
-        # frappe.msgprint(_("Invalid document name."), alert=True)
+    # if isinstance(doc_name, str):
+    #     doc = frappe.get_doc("Stock Entry", doc_name)
+    #
+    #     stock_entry_items = frappe.get_all(
+    #         "Stock Entry Detail",
+    #         filters={"parent": doc_name, "is_finished_item": 1},
+    #         fields=["name", "basic_rate", "standard_valuation_rate", "valuation_rate", "basic_amount", "qty", "amount"]
+    #     )
+    #
+    #     # if not stock_entry_items:
+    #     #     # # frappe.msgprint(_("No finished items found to update rate."), alert=True)
+    #     #     return
+    #
+    #     if stock_entry_items:
+    #         # new_basic_rate_2 = stock_entry_items[0].get("basic_rate")
+    #
+    #         # for item in stock_entry_items:
+    #         #     query = """
+    #         #         UPDATE `tabStock Entry Detail`
+    #         #         SET standard_valuation_rate = %s
+    #         #         WHERE name = %s
+    #         #     """
+    #         #     params = (new_basic_rate_2, item.get("name"))
+    #         #     frappe.db.sql(query, params)
+    #         #
+    #         # frappe.db.commit()
+    #
+    #         # =================================
+    #         for item in stock_entry_items:
+    #             new_basic_amount = flt(item.get("valuation_rate") * item.get("qty"))
+    #
+    #             frappe.db.sql("""
+    #                                         UPDATE `tabStock Entry Detail`
+    #                                         SET basic_rate = %s, basic_amount = %s, amount = %s
+    #                                         WHERE name = %s
+    #                                     """,
+    #                           (item.get("valuation_rate"), new_basic_amount, new_basic_amount, item.get("name")))
+    #
+    #         frappe.db.commit()
+    #
+    #     # =========   Raw Materials  ===================
+    #     stock_entry_items_raw_materials = frappe.get_all(
+    #         "Stock Entry Detail",
+    #         filters={"parent": doc_name, "is_finished_item": 0, "is_scrap_item": 0},
+    #         fields=["name", "basic_rate", "standard_valuation_rate", "valuation_rate", "basic_amount", "qty", "amount"]
+    #     )
+    #
+    #     if stock_entry_items_raw_materials:
+    #         for item_rm in stock_entry_items_raw_materials:
+    #             new_basic_amount_rm = flt(item_rm.get("valuation_rate") * item_rm.get("qty"))
+    #
+    #             frappe.db.sql("""
+    #                                                 UPDATE `tabStock Entry Detail`
+    #                                                 SET basic_rate = %s, basic_amount = %s, amount = %s
+    #                                                 WHERE name = %s
+    #                                             """,
+    #                           (item_rm.get("valuation_rate"), new_basic_amount_rm, new_basic_amount_rm, item_rm.get("name")))
+    #
+    #         frappe.db.commit()
+    #
+    #     # else:
+    #     #     pass
+    #
+    #     # =========   ReCalc. Total Value Difference (Incoming - Outgoing)  ===================
+    #     # Calculate total_incoming_value (Finished Items + Scrap Items)
+    #     total_incoming = frappe.db.sql("""
+    #                     SELECT SUM(basic_amount)
+    #                     FROM `tabStock Entry Detail`
+    #                     WHERE
+    #                         parent = %s
+    #                         AND (is_finished_item = 1 OR is_scrap_item = 1)
+    #                 """, doc_name)[0][0] or 0
+    #
+    #     # Calculate total_outgoing_value (Raw Materials)
+    #     total_outgoing = frappe.db.sql("""
+    #                     SELECT SUM(basic_amount)
+    #                     FROM `tabStock Entry Detail`
+    #                     WHERE
+    #                         parent = %s
+    #                         AND is_finished_item = 0
+    #                         AND is_scrap_item = 0
+    #                 """, doc_name)[0][0] or 0
+    #
+    #     # Update Stock Entry fields
+    #     frappe.db.set_value("Stock Entry", doc_name, {
+    #         "total_incoming_value": flt(total_incoming, 4),
+    #         "total_outgoing_value": flt(total_outgoing, 4),
+    #         "value_difference": flt(total_incoming - total_outgoing, 4)
+    #     })
+    #
+    #     frappe.db.commit()
+    #
+    #     return {
+    #         "total_incoming_value": flt(total_incoming, 4),
+    #         "total_outgoing_value": flt(total_outgoing, 4),
+    #         "value_difference": flt(total_incoming - total_outgoing, 4)
+    #     }
+    #
+    # else:
+    #     pass
+    #     # frappe.msgprint(_("Invalid document name."), alert=True)
 
 
 
@@ -4980,10 +4983,12 @@ def create_batches_for_stock_entry(docname):
 
     if updated:
         doc.save(ignore_permissions=True)
-        # frappe.msgprint(f"تم تحديث الباتشات بنجاح لـ {doc.name}")
+        # # frappe.msgprint(f"تم تحديث الباتشات بنجاح لـ {doc.name}")
+        # validate_finished_good_rate(doc)
         return True
     else:
-        # frappe.msgprint("لا توجد عناصر تحتاج إلى تحديث")
+        # # frappe.msgprint("لا توجد عناصر تحتاج إلى تحديث")
+        # validate_finished_good_rate(doc)
         return False
 
 
@@ -6318,6 +6323,130 @@ def update_stock_entry_items_v2(doc, method=None):
 # ========================================================================
 # ========================================================================
 
+
+
+
+# ========================================================================
+# ========================================================================
+# =====  START  Validates and updates the rate for Finished Good (is_finished_item = 1) =======
+
+
+
+
+@frappe.whitelist()
+def validate_finished_good_rate(doc, method=None):
+    """
+    Validates and updates the rate for Finished Good (is_finished_item = 1)
+    in a Manufacture Stock Entry based on BOM total_cost.
+    """
+
+    if isinstance(doc, str):
+        doc = frappe.get_doc("Stock Entry", doc)
+    elif isinstance(doc, dict):
+        doc = frappe.get_doc(doc)
+
+
+    if doc.stock_entry_type != "Manufacture":
+        return
+
+    if not doc.bom_no:
+        return
+
+    if not doc.work_order:
+        return
+
+    # ──────────────────────────────────────────────
+    # 1) Fetch BOM data (total_cost + quantity)
+    # ──────────────────────────────────────────────
+    bom_data = frappe.db.get_value(
+        "BOM",
+        doc.bom_no,
+        ["total_cost", "quantity", "item", "standard_deviation_a_001"],
+        as_dict=True
+    )
+
+    if not bom_data:
+        frappe.throw(_("BOM '{0}' not found.").format(doc.bom_no))
+
+    bom_total_cost = bom_data.total_cost
+    bom_quantity = bom_data.quantity
+    bom_std_dev = bom_data.standard_deviation_a_001
+
+    # ──────────────────────────────────────────────
+    # 2) Fetch Work Order quantities
+    # ──────────────────────────────────────────────
+    wo_data = frappe.db.get_value(
+        "Work Order",
+        doc.work_order,
+        [
+            "qty",
+            "material_transferred_for_manufacturing",
+            "produced_qty",
+            "process_loss_qty"
+        ],
+        as_dict=True
+    )
+
+    if not wo_data:
+        frappe.throw(_("Work Order '{0}' not found.").format(doc.work_order))
+
+    qty_to_manufacture = wo_data.qty
+    material_transferred = wo_data.material_transferred_for_manufacturing
+    produced_qty = wo_data.produced_qty
+    process_loss_qty = wo_data.process_loss_qty
+
+    # ──────────────────────────────────────────────
+    # 3) Calculate Finished Good Quantity
+    # ──────────────────────────────────────────────
+    total_produced_and_loss = produced_qty + process_loss_qty
+    remaining_material = material_transferred - total_produced_and_loss
+
+    if remaining_material > 0:
+        if material_transferred != 0:
+            calc_fg_qty = bom_quantity * remaining_material
+        else:
+            calc_fg_qty = bom_quantity * qty_to_manufacture
+    else:
+        calc_fg_qty = bom_quantity * qty_to_manufacture
+
+    # ──────────────────────────────────────────────
+    # 4) Calculate Rate & Amount for Finished Good
+    # ──────────────────────────────────────────────
+    fg_basic_rate = bom_total_cost
+    fg_valuation_rate = bom_total_cost
+    fg_basic_amount = bom_total_cost * calc_fg_qty
+    fg_amount = bom_total_cost * calc_fg_qty
+
+    # ──────────────────────────────────────────────
+    # 5) Update Finished Good row in items table
+    # ──────────────────────────────────────────────
+    finished_item_found = False
+
+    for item in doc.items:
+        if item.is_finished_item == 1:
+            finished_item_found = True
+            item.qty = calc_fg_qty
+            item.basic_rate = fg_basic_rate
+            item.valuation_rate = fg_valuation_rate
+            item.basic_amount = fg_basic_amount
+            item.amount = fg_amount
+            item.standard_deviation_a_020 = bom_std_dev
+            break
+
+    if not finished_item_found:
+        frappe.msgprint(
+            _("No Finished Good item (is_finished_item=1) found in Stock Entry."),
+            alert=True
+        )
+
+    frappe.msgprint(_("Finished Good rate updated successfully."), alert=True)
+
+
+
+
+# =====  END  Validates and updates the rate for Finished Good (is_finished_item = 1) =======
+# ========================================================================
+# ========================================================================
 
 
 

@@ -7930,6 +7930,108 @@ function hide_bom_v2_button(frm) {
 
 
 
+
+
+//// ============================================================
+//// ============================================================
+//=====  START  Validates and updates the rate for Finished Good (is_finished_item = 1) =======
+
+
+
+
+frappe.ui.form.on('Stock Entry', {
+
+    validate: function (frm) {
+        if (frm.doc.stock_entry_type === 'Manufacture') {
+            if (frm.is_new() || frm.doc.__islocal) {
+                frappe.show_alert({
+                    message: __('Document is new '),
+                    indicator: 'orange'
+                });
+                return;
+            }
+
+            frappe.call({
+                method: "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
+                args: {
+                    doc: frm.doc.name
+                },
+                callback: function (r) {
+                    if (!r.exc) {
+                        frappe.show_alert({
+                            message: __('Validates and updates the rate for Finished Good test_2'),
+                            indicator: 'blue'
+                        });
+                        frm.reload_doc();
+                    }
+                }
+            });
+        }
+
+    }
+
+
+//    on_submit: function (frm) {
+//        if (frm.doc.stock_entry_type === 'Manufacture') {
+//            frappe.call({
+//                method: "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
+//                args: {
+//                    doc: frm.doc.name
+//                },
+//                callback: function (r) {
+//                    if (!r.exc) {
+//                        frappe.show_alert({
+//                            message: __('Finished Good rate updated on submit'),
+//                            indicator: 'green'
+//                        });
+//                        frm.reload_doc();
+//                    }
+//                }
+//            });
+//        }
+//    }
+
+});
+
+
+
+
+
+// ---------------------------------------------
+//frappe.ui.form.on('Stock Entry', {
+//    validate: function (frm) {
+////    after_save: function (frm) {
+//        if (frm.doc.stock_entry_type === 'Manufacture') {
+//            frappe.call({
+//                method: "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
+//                args: {
+//                    doc: frm.doc.name
+//                },
+//                callback: function (r) {
+//                    if (!r.exc) {
+//                        frappe.show_alert({
+//                            message: __('Validates and updates the rate for Finished Good test_2'),
+//                            indicator: 'blue'
+//                        });
+//                        frm.reload_doc();
+//                    }
+//                }
+//            });
+//        }
+//    }
+//});
+
+
+
+//=====  END  Validates and updates the rate for Finished Good (is_finished_item = 1) =======
+//// ============================================================
+//// ============================================================
+
+
+
+
+
+
 // ===============================================================
 // ===============================================================
 
