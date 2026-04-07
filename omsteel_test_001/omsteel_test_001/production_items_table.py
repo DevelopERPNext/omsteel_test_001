@@ -5225,10 +5225,178 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
 
 
 
-# ========================================================================
-# ========================================================================
-# =======  START  batch_scanner_input "Delivery Note"  ========
+# # ========================================================================
+# # ========================================================================
+# # =======  START  batch_scanner_input "Delivery Note"  ========
+#
+#
+#
+#
+#
+# @frappe.whitelist()
+# def get_batch_item_details_type_dn(batch_no, company=None, delivery_note_name=None, set_warehouse=None):
+#     try:
+#         if not frappe.db.exists("Batch", batch_no):
+#             frappe.throw(_("الباتش {0} غير موجود").format(batch_no))
+#
+#         batch = frappe.get_doc("Batch", batch_no)
+#         item_code = batch.item
+#         item_name = batch.item_name
+#
+#         stock_uom = frappe.db.get_value("Item", item_code, "stock_uom")
+#
+#         doc_set_warehouse = set_warehouse or None
+#
+#         if not doc_set_warehouse and delivery_note_name and frappe.db.exists("Delivery Note", delivery_note_name):
+#             try:
+#                 doc = frappe.get_doc("Delivery Note", delivery_note_name)
+#                 doc_set_warehouse = doc.get("set_warehouse") or None
+#             except Exception:
+#                 doc_set_warehouse = None
+#
+#         warehouses_with_stock = frappe.db.sql("""
+#             SELECT
+#                 warehouse,
+#                 SUM(actual_qty) as qty
+#             FROM
+#                 `tabStock Ledger Entry`
+#             WHERE
+#                 item_code = %(item_code)s
+#                 AND batch_no = %(batch_no)s
+#                 AND is_cancelled = 0
+#             GROUP BY
+#                 warehouse
+#             HAVING
+#                 SUM(actual_qty) > 0
+#             ORDER BY
+#                 SUM(actual_qty) DESC
+#         """, {
+#             'item_code': item_code,
+#             'batch_no': batch_no
+#         }, as_dict=1)
+#
+#         if not warehouses_with_stock:
+#             warehouses_with_stock = frappe.db.sql("""
+#                 SELECT
+#                     warehouse,
+#                     SUM(actual_qty) as qty
+#                 FROM
+#                     `tabStock Ledger Entry`
+#                 WHERE
+#                     item_code = %(item_code)s
+#                     AND batch_no = %(batch_no)s
+#                 GROUP BY
+#                     warehouse
+#                 HAVING
+#                     SUM(actual_qty) > 0
+#                 ORDER BY
+#                     SUM(actual_qty) DESC
+#             """, {
+#                 'item_code': item_code,
+#                 'batch_no': batch_no
+#             }, as_dict=1)
+#
+#         if not warehouses_with_stock:
+#             try:
+#                 from erpnext.stock.doctype.batch.batch import get_batch_qty
+#                 batch_qty_result = get_batch_qty(batch_no=batch_no, warehouse=None)
+#
+#                 if batch_qty_result:
+#                     warehouses_with_stock = []
+#
+#                     if isinstance(batch_qty_result, dict):
+#                         for wh, qty in batch_qty_result.items():
+#                             if qty and float(qty) > 0:
+#                                 warehouses_with_stock.append({
+#                                     'warehouse': wh,
+#                                     'qty': float(qty)
+#                                 })
+#                     elif isinstance(batch_qty_result, list):
+#                         warehouses_with_stock = [w for w in batch_qty_result if w.get('qty', 0) > 0]
+#
+#                     if warehouses_with_stock:
+#                         warehouses_with_stock = sorted(warehouses_with_stock, key=lambda x: x.get('qty', 0),
+#                                                        reverse=True)
+#             except Exception as e:
+#                 frappe.logger().error(f"Error in get_batch_qty: {str(e)}")
+#
+#         if doc_set_warehouse and warehouses_with_stock:
+#             filtered = [w for w in warehouses_with_stock if w.get('warehouse') == doc_set_warehouse]
+#             if filtered:
+#                 return {
+#                     "item_code": item_code,
+#                     "item_name": item_name,
+#                     "warehouse": filtered[0].get('warehouse'),
+#                     "qty": float(filtered[0].get('qty', 0)),
+#                     "stock_uom": stock_uom,
+#                     "batch_no": batch_no
+#                 }
+#
+#         if len(warehouses_with_stock) > 1:
+#             return {
+#                 "item_code": item_code,
+#                 "item_name": item_name,
+#                 "warehouse": None,
+#                 "qty": 0,
+#                 "stock_uom": stock_uom,
+#                 "multiple_warehouses": True,
+#                 "warehouses": warehouses_with_stock,
+#                 "batch_no": batch_no
+#             }
+#         elif len(warehouses_with_stock) == 1:
+#             wh = warehouses_with_stock[0].get('warehouse')
+#             qty = float(warehouses_with_stock[0].get('qty', 0))
+#
+#             return {
+#                 "item_code": item_code,
+#                 "item_name": item_name,
+#                 "warehouse": wh,
+#                 "qty": qty,
+#                 "stock_uom": stock_uom,
+#                 "batch_no": batch_no,
+#                 "single_warehouse": True
+#             }
+#         else:
+#             return {
+#                 "item_code": item_code,
+#                 "item_name": item_name,
+#                 "warehouse": None,
+#                 "qty": 0,
+#                 "stock_uom": stock_uom,
+#                 "batch_no": batch_no,
+#                 "no_stock": True
+#             }
+#
+#     except Exception as e:
+#         error_msg = str(e)
+#         frappe.log_error(
+#             f"Error in get_batch_item_details_type_dn for batch {batch_no}: {error_msg}",
+#             "Batch Scanner Error"
+#         )
+#         frappe.throw(_("خطأ في جلب بيانات الباتش: {0}").format(error_msg))
+#
+#
+#
+#
+#
+#
+#
+# # =======  END  batch_scanner_input "Delivery Note"  ========
+# # ========================================================================
+# # ========================================================================
 
+
+
+# ========================================================================
+# ========================================================================
+# # =======  START  batch_scanner_input "Delivery Note" V_2 ========
+
+
+
+
+
+
+# =======  --------------------------  ========
 
 
 
@@ -5239,10 +5407,9 @@ def get_batch_item_details_type_dn(batch_no, company=None, delivery_note_name=No
         if not frappe.db.exists("Batch", batch_no):
             frappe.throw(_("الباتش {0} غير موجود").format(batch_no))
 
-        batch = frappe.get_doc("Batch", batch_no)
+        batch     = frappe.get_doc("Batch", batch_no)
         item_code = batch.item
         item_name = batch.item_name
-
         stock_uom = frappe.db.get_value("Item", item_code, "stock_uom")
 
         doc_set_warehouse = set_warehouse or None
@@ -5255,68 +5422,43 @@ def get_batch_item_details_type_dn(batch_no, company=None, delivery_note_name=No
                 doc_set_warehouse = None
 
         warehouses_with_stock = frappe.db.sql("""
-            SELECT 
-                warehouse,
-                SUM(actual_qty) as qty
-            FROM 
-                `tabStock Ledger Entry`
-            WHERE 
-                item_code = %(item_code)s 
-                AND batch_no = %(batch_no)s
-                AND is_cancelled = 0
-            GROUP BY 
-                warehouse
-            HAVING 
-                SUM(actual_qty) > 0
-            ORDER BY 
-                SUM(actual_qty) DESC
-        """, {
-            'item_code': item_code,
-            'batch_no': batch_no
-        }, as_dict=1)
+            SELECT warehouse, SUM(actual_qty) as qty
+            FROM `tabStock Ledger Entry`
+            WHERE item_code = %(item_code)s
+              AND batch_no = %(batch_no)s
+              AND is_cancelled = 0
+            GROUP BY warehouse
+            HAVING SUM(actual_qty) > 0
+            ORDER BY SUM(actual_qty) DESC
+        """, {'item_code': item_code, 'batch_no': batch_no}, as_dict=1)
 
         if not warehouses_with_stock:
             warehouses_with_stock = frappe.db.sql("""
-                SELECT 
-                    warehouse,
-                    SUM(actual_qty) as qty
-                FROM 
-                    `tabStock Ledger Entry`
-                WHERE 
-                    item_code = %(item_code)s 
-                    AND batch_no = %(batch_no)s
-                GROUP BY 
-                    warehouse
-                HAVING 
-                    SUM(actual_qty) > 0
-                ORDER BY 
-                    SUM(actual_qty) DESC
-            """, {
-                'item_code': item_code,
-                'batch_no': batch_no
-            }, as_dict=1)
+                SELECT warehouse, SUM(actual_qty) as qty
+                FROM `tabStock Ledger Entry`
+                WHERE item_code = %(item_code)s
+                  AND batch_no = %(batch_no)s
+                GROUP BY warehouse
+                HAVING SUM(actual_qty) > 0
+                ORDER BY SUM(actual_qty) DESC
+            """, {'item_code': item_code, 'batch_no': batch_no}, as_dict=1)
 
         if not warehouses_with_stock:
             try:
                 from erpnext.stock.doctype.batch.batch import get_batch_qty
                 batch_qty_result = get_batch_qty(batch_no=batch_no, warehouse=None)
-
                 if batch_qty_result:
                     warehouses_with_stock = []
-
                     if isinstance(batch_qty_result, dict):
                         for wh, qty in batch_qty_result.items():
                             if qty and float(qty) > 0:
-                                warehouses_with_stock.append({
-                                    'warehouse': wh,
-                                    'qty': float(qty)
-                                })
+                                warehouses_with_stock.append({'warehouse': wh, 'qty': float(qty)})
                     elif isinstance(batch_qty_result, list):
                         warehouses_with_stock = [w for w in batch_qty_result if w.get('qty', 0) > 0]
-
                     if warehouses_with_stock:
-                        warehouses_with_stock = sorted(warehouses_with_stock, key=lambda x: x.get('qty', 0),
-                                                       reverse=True)
+                        warehouses_with_stock = sorted(
+                            warehouses_with_stock, key=lambda x: x.get('qty', 0), reverse=True
+                        )
             except Exception as e:
                 frappe.logger().error(f"Error in get_batch_qty: {str(e)}")
 
@@ -5324,47 +5466,31 @@ def get_batch_item_details_type_dn(batch_no, company=None, delivery_note_name=No
             filtered = [w for w in warehouses_with_stock if w.get('warehouse') == doc_set_warehouse]
             if filtered:
                 return {
-                    "item_code": item_code,
-                    "item_name": item_name,
+                    "item_code": item_code, "item_name": item_name,
                     "warehouse": filtered[0].get('warehouse'),
                     "qty": float(filtered[0].get('qty', 0)),
-                    "stock_uom": stock_uom,
-                    "batch_no": batch_no
+                    "stock_uom": stock_uom, "batch_no": batch_no
                 }
 
         if len(warehouses_with_stock) > 1:
             return {
-                "item_code": item_code,
-                "item_name": item_name,
-                "warehouse": None,
-                "qty": 0,
-                "stock_uom": stock_uom,
-                "multiple_warehouses": True,
-                "warehouses": warehouses_with_stock,
+                "item_code": item_code, "item_name": item_name,
+                "warehouse": None, "qty": 0, "stock_uom": stock_uom,
+                "multiple_warehouses": True, "warehouses": warehouses_with_stock,
                 "batch_no": batch_no
             }
         elif len(warehouses_with_stock) == 1:
-            wh = warehouses_with_stock[0].get('warehouse')
-            qty = float(warehouses_with_stock[0].get('qty', 0))
-
             return {
-                "item_code": item_code,
-                "item_name": item_name,
-                "warehouse": wh,
-                "qty": qty,
-                "stock_uom": stock_uom,
-                "batch_no": batch_no,
-                "single_warehouse": True
+                "item_code": item_code, "item_name": item_name,
+                "warehouse": warehouses_with_stock[0].get('warehouse'),
+                "qty": float(warehouses_with_stock[0].get('qty', 0)),
+                "stock_uom": stock_uom, "batch_no": batch_no, "single_warehouse": True
             }
         else:
             return {
-                "item_code": item_code,
-                "item_name": item_name,
-                "warehouse": None,
-                "qty": 0,
-                "stock_uom": stock_uom,
-                "batch_no": batch_no,
-                "no_stock": True
+                "item_code": item_code, "item_name": item_name,
+                "warehouse": None, "qty": 0, "stock_uom": stock_uom,
+                "batch_no": batch_no, "no_stock": True
             }
 
     except Exception as e:
@@ -5376,12 +5502,280 @@ def get_batch_item_details_type_dn(batch_no, company=None, delivery_note_name=No
         frappe.throw(_("خطأ في جلب بيانات الباتش: {0}").format(error_msg))
 
 
+# =======================================================
+# Get SO item details for a specific item_code
+# Used when adding items via batch scanner to fill required
+# =======================================================
+@frappe.whitelist()
+def get_so_item_detail_for_dn(sales_order, item_code, delivery_note_name=None):
+    """
+    Returns SO item reference data needed for Delivery Note Item row:
+        against_sales_order : SO name
+        so_detail           : SO child row name (required by ERPNext)
+        rate                : SO rate
+        price_list_rate     : SO price list rate
+        remaining_qty       : qty still allowed to deliver
+    Allows partial delivery (split DN) — does NOT block,
+    only returns remaining for UI validation.
+    """
+    if delivery_note_name in (None, '', 'null', 'undefined'):
+        delivery_note_name = None
+
+    if not sales_order or not item_code:
+        return {}
+
+    if not frappe.db.exists("Sales Order", sales_order):
+        return {}
+
+    so_doc = frappe.get_doc("Sales Order", sales_order)
+
+    # Find the SO item row for this item_code
+    so_item_row = None
+    for so_row in so_doc.items:
+        if so_row.item_code == item_code:
+            so_item_row = so_row
+            break
+
+    if not so_item_row:
+        return {}
+
+    # Get qty already delivered in other submitted DNs
+    delivered_map = _get_delivered_qty_for_so_dn(sales_order, delivery_note_name)
+    delivered_qty = frappe.utils.flt(delivered_map.get(item_code, 0))
+    remaining_qty = max(0.0, frappe.utils.flt(so_item_row.qty) - delivered_qty)
+
+    return {
+        "against_sales_order": sales_order,
+        "so_detail"          : so_item_row.name,
+        "rate"               : frappe.utils.flt(so_item_row.rate),
+        "price_list_rate"    : frappe.utils.flt(so_item_row.price_list_rate or so_item_row.rate),
+        "so_qty"             : frappe.utils.flt(so_item_row.qty),
+        "delivered_qty"      : delivered_qty,
+        "remaining_qty"      : remaining_qty
+    }
+
+
+# =======================================================
+# Get Sales Order details for the reference/check table
+# Returns per-item: so_qty, rate, delivered_qty, remaining_qty
+# Accounts for split DNs (multiple DNs for same SO)
+# =======================================================
+@frappe.whitelist()
+def get_so_details_for_check_table_dn(sales_order, delivery_note_name=None):
+    """
+    Returns SO item data for populating the check/reference table.
+    Each item includes:
+        item_code, item_name,
+        so_qty        (total ordered qty in SO),
+        rate          (SO rate),
+        delivered_qty (qty delivered in OTHER submitted DNs),
+        remaining_qty (so_qty - delivered_qty)
+    """
+    if delivery_note_name in (None, '', 'null', 'undefined'):
+        delivery_note_name = None
+
+    if not sales_order or not frappe.db.exists("Sales Order", sales_order):
+        return {"items": []}
+
+    so_doc = frappe.get_doc("Sales Order", sales_order)
+
+    # Build aggregated item map (handles duplicate items across SO lines)
+    so_items_map = {}
+    for so_row in so_doc.items:
+        code = so_row.item_code
+        if code not in so_items_map:
+            so_items_map[code] = {
+                "item_code": code,
+                "item_name": so_row.item_name or '',
+                "so_qty"   : frappe.utils.flt(so_row.qty),
+                "rate"     : frappe.utils.flt(so_row.rate),
+            }
+        else:
+            so_items_map[code]["so_qty"] += frappe.utils.flt(so_row.qty)
+
+    # Qty already delivered in other submitted DNs for this SO
+    delivered_map = _get_delivered_qty_for_so_dn(sales_order, delivery_note_name)
+
+    items_result = []
+    for code, data in so_items_map.items():
+        so_qty    = data["so_qty"]
+        delivered = frappe.utils.flt(delivered_map.get(code, 0))
+        remaining = max(0.0, so_qty - delivered)
+
+        items_result.append({
+            "item_code"    : code,
+            "item_name"    : data["item_name"],
+            "so_qty"       : so_qty,
+            "rate"         : data["rate"],
+            "delivered_qty": delivered,
+            "remaining_qty": remaining
+        })
+
+    return {"items": items_result}
+
+
+# =======================================================
+# Validate Delivery Note items against Sales Order
+# Checks qty (scanner or row) against remaining SO qty
+# Enforces SO rate — allows partial delivery (split DN)
+# =======================================================
+@frappe.whitelist()
+def validate_dn_items_against_so(sales_order, items, delivery_note_name=None,
+                                  scanner_qty=0, scanner_batch=''):
+    import json
+
+    if delivery_note_name in (None, '', 'null', 'undefined'):
+        delivery_note_name = None
+
+    if not sales_order or str(sales_order).strip() in ('', '0', 'null', 'undefined'):
+        return {"success": False, "errors": [], "updated_items": []}
+
+    sales_order = str(sales_order).strip()
+
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except Exception:
+            items = []
+
+    if not items:
+        return {"success": True, "errors": [], "updated_items": []}
+
+    scanner_qty_flt     = frappe.utils.flt(scanner_qty)
+    scanner_batch_clean = (scanner_batch or '').strip()
+
+    if not frappe.db.exists("Sales Order", sales_order):
+        return {"success": False, "errors": [], "updated_items": []}
+
+    so_doc = frappe.get_doc("Sales Order", sales_order)
+
+    # Build item map — keep so_detail (child row name) per item_code
+    so_items_map = {}
+    for so_row in so_doc.items:
+        code = so_row.item_code
+        if code not in so_items_map:
+            so_items_map[code] = {
+                "so_qty"         : frappe.utils.flt(so_row.qty),
+                "rate"           : frappe.utils.flt(so_row.rate),
+                "price_list_rate": frappe.utils.flt(so_row.price_list_rate or so_row.rate),
+                "uom"            : so_row.uom,
+                "stock_uom"      : so_row.stock_uom,
+                "item_name"      : so_row.item_name,
+                "so_detail"      : so_row.name   # child row name
+            }
+        else:
+            so_items_map[code]["so_qty"] += frappe.utils.flt(so_row.qty)
+
+    delivered_map = _get_delivered_qty_for_so_dn(sales_order, delivery_note_name)
+
+    errors        = []
+    updated_items = []
+
+    for item in items:
+        item_code = (item.get('item_code') or '').strip()
+        if not item_code:
+            continue
+
+        row_qty   = frappe.utils.flt(item.get('qty',  0))
+        row_rate  = frappe.utils.flt(item.get('rate', 0))
+        row_batch = (item.get('batch_no') or '').strip()
+
+        if item_code not in so_items_map:
+            errors.append(f"Item {item_code} is not in Sales Order {sales_order}.")
+            continue
+
+        so_data    = so_items_map[item_code]
+        so_qty     = so_data["so_qty"]
+        so_rate    = so_data["rate"]
+        so_pl_rate = so_data["price_list_rate"]
+        so_detail  = so_data["so_detail"]
+
+        other_dn_qty = frappe.utils.flt(delivered_map.get(item_code, 0))
+        remaining    = max(0.0, so_qty - other_dn_qty)
+
+        effective_qty = row_qty
+
+        if scanner_qty_flt > 0:
+            use_scanner = not scanner_batch_clean or scanner_batch_clean == row_batch
+            if use_scanner:
+                if scanner_qty_flt > remaining:
+                    errors.append(
+                        f"Item {item_code} (batch: {row_batch or '-'}): "
+                        f"Scanner qty {scanner_qty_flt} exceeds remaining SO qty "
+                        f"{remaining}. Adjusted to {remaining}."
+                    )
+                    effective_qty = remaining
+                else:
+                    effective_qty = scanner_qty_flt
+        else:
+            if row_qty > remaining:
+                errors.append(
+                    f"Item {item_code} (batch: {row_batch or '-'}): "
+                    f"Qty {row_qty} exceeds remaining SO qty {remaining}. "
+                    f"Adjusted to {remaining}."
+                )
+                effective_qty = remaining
+
+        if row_rate and abs(row_rate - so_rate) > 0.001:
+            errors.append(
+                f"Item {item_code}: rate ({row_rate}) differs from "
+                f"SO rate ({so_rate}). SO rate applied."
+            )
+
+        effective_rate = so_rate
+
+        updated_items.append({
+            "item_code"      : item_code,
+            "batch_no"       : row_batch,
+            "qty"            : effective_qty,
+            "rate"           : effective_rate,
+            "price_list_rate": so_pl_rate,
+            "amount"         : effective_qty * effective_rate,
+            # Include SO reference fields so JS can set them on the row
+            "against_sales_order": sales_order,
+            "so_detail"          : so_detail
+        })
+
+    return {
+        "success"      : len(errors) == 0,
+        "errors"       : errors,
+        "updated_items": updated_items
+    }
+
+
+# =======================================================
+# Helper: qty already delivered in submitted DNs for a SO
+# Excludes current document to handle split DN scenario
+# =======================================================
+def _get_delivered_qty_for_so_dn(sales_order, exclude_delivery_note=None):
+    extra = ""
+    args  = {"sales_order": sales_order}
+
+    if exclude_delivery_note:
+        extra = "AND dn.name != %(exclude_dn)s"
+        args["exclude_dn"] = exclude_delivery_note
+
+    rows = frappe.db.sql(f"""
+        SELECT dni.item_code, SUM(dni.qty) AS delivered_qty
+        FROM `tabDelivery Note Item` dni
+        INNER JOIN `tabDelivery Note` dn ON dn.name = dni.parent
+        WHERE dni.against_sales_order = %(sales_order)s
+          AND dn.docstatus = 1
+          AND dn.is_return  = 0
+          {extra}
+        GROUP BY dni.item_code
+    """, args, as_dict=1)
+
+    return {r.item_code: frappe.utils.flt(r.delivered_qty) for r in rows}
+
+
+# =======  --------------------------------  ========
 
 
 
 
 
-# =======  END  batch_scanner_input "Delivery Note"  ========
+# # =======  END  batch_scanner_input "Delivery Note" V_2 ========
 # ========================================================================
 # ========================================================================
 
@@ -5990,63 +6384,63 @@ def return_batches_on_cancel(doc, method=None):
 
 
 
-# ========================================================================
-# ========================================================================
-# =====  START  Sales Order Price Fetcher for Delivery Notes  =======
-
-
-
-
-@frappe.whitelist()
-def get_last_sales_order_rate(item_code, customer=None):
-    """Return latest rate from Sales Order Item for specific customer and item"""
-
-    is_app_active = frappe.db.get_single_value("activating_price_from_so_to_delivery_note",
-                                               "activating_the_price_from_the_so_to_delivery_note")
-
-    if not is_app_active:
-        return {"success": True, "message": "Feature deactivated — skipping bundle creation"}
-
-    if not is_app_active:
-        return
-
-
-    if not item_code:
-        return None
-
-    query = """
-        SELECT soi.rate
-        FROM `tabSales Order Item` soi
-        INNER JOIN `tabSales Order` so ON soi.parent = so.name
-        WHERE soi.item_code = %(item_code)s
-        AND so.docstatus = 1
-    """
-
-    params = {"item_code": item_code}
-
-    if customer:
-        query += " AND so.customer = %(customer)s"
-        params["customer"] = customer
-
-    query += """
-        ORDER BY so.transaction_date DESC, so.creation DESC
-        LIMIT 1
-    """
-
-    result = frappe.db.sql(query, params, as_dict=True)
-
-    if result and len(result) > 0:
-        return result[0].rate
-
-    return None
-
-
-
-
-
-# =====  END   Sales Order Price Fetcher for Delivery Notes =======
-# ========================================================================
-# ========================================================================
+# # ========================================================================
+# # ========================================================================
+# # =====  START  Sales Order Price Fetcher for Delivery Notes  =======
+#
+#
+#
+#
+# @frappe.whitelist()
+# def get_last_sales_order_rate(item_code, customer=None):
+#     """Return latest rate from Sales Order Item for specific customer and item"""
+#
+#     is_app_active = frappe.db.get_single_value("activating_price_from_so_to_delivery_note",
+#                                                "activating_the_price_from_the_so_to_delivery_note")
+#
+#     if not is_app_active:
+#         return {"success": True, "message": "Feature deactivated — skipping bundle creation"}
+#
+#     if not is_app_active:
+#         return
+#
+#
+#     if not item_code:
+#         return None
+#
+#     query = """
+#         SELECT soi.rate
+#         FROM `tabSales Order Item` soi
+#         INNER JOIN `tabSales Order` so ON soi.parent = so.name
+#         WHERE soi.item_code = %(item_code)s
+#         AND so.docstatus = 1
+#     """
+#
+#     params = {"item_code": item_code}
+#
+#     if customer:
+#         query += " AND so.customer = %(customer)s"
+#         params["customer"] = customer
+#
+#     query += """
+#         ORDER BY so.transaction_date DESC, so.creation DESC
+#         LIMIT 1
+#     """
+#
+#     result = frappe.db.sql(query, params, as_dict=True)
+#
+#     if result and len(result) > 0:
+#         return result[0].rate
+#
+#     return None
+#
+#
+#
+#
+#
+# # =====  END   Sales Order Price Fetcher for Delivery Notes =======
+# # ========================================================================
+# # ========================================================================
 
 
 
