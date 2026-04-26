@@ -5396,7 +5396,10 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
 
 
 
+
 # =======  --------------------------  ========
+
+
 
 
 
@@ -5769,7 +5772,12 @@ def _get_delivered_qty_for_so_dn(sales_order, exclude_delivery_note=None):
     return {r.item_code: frappe.utils.flt(r.delivered_qty) for r in rows}
 
 
+
+
+
+
 # =======  --------------------------------  ========
+
 
 
 
