@@ -690,5 +690,18 @@
     "allow_on_submit": 0,
     "read_only": 0,
     "sync_on_migrate": 1
+  },
+    {
+    "doctype": "Custom Field",
+    "dt": "User",
+    "module": "Omsteel Test 001",
+    "name": "active_batch_scanner_mode_delivery_note_a_001",
+    "fieldname": "active_batch_scanner_mode_delivery_note_a_001",
+    "fieldtype": "Check",
+    "label": "Active Batch Scanner Mode Delivery Note",
+    "insert_after": "last_name",
+    "allow_on_submit": 0,
+    "read_only": 0,
+    "sync_on_migrate": 1
   }
 ]

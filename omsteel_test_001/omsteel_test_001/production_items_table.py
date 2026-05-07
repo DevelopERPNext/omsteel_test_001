@@ -5402,6 +5402,22 @@ def get_batch_item_details_type_mt(batch_no, company=None, stock_entry_name=None
 
 
 
+@frappe.whitelist()
+def get_delivery_note_scanner_mode():
+
+    user = frappe.session.user
+
+    user_enabled = frappe.db.get_value(
+        "User",
+        user,
+        "active_batch_scanner_mode_delivery_note_a_001"
+    )
+
+    return {
+        "user_enabled": 1 if user_enabled else 0
+    }
+
+
 
 
 @frappe.whitelist()

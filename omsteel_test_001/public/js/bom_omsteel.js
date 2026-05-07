@@ -7487,6 +7487,85 @@ function normalizeText(text) {
 }
 
 
+
+// =======================================================
+// Check User setting from Python
+// =======================================================
+
+function check_user_scanner_mode_dn(frm) {
+
+    frappe.call({
+
+        method:
+            "omsteel_test_001.omsteel_test_001.production_items_table.get_delivery_note_scanner_mode",
+
+        freeze: false,
+
+        callback: function(r) {
+
+            if (!r.message) return;
+
+            let user_enabled =
+                r.message.user_enabled ? true : false;
+
+            let current_val =
+                frm.doc.update_delivery_note_type_to_delivery_a_001
+                ? true : false;
+
+
+            if (user_enabled) {
+
+                if (!current_val) {
+                    frm.set_value(
+                        'update_delivery_note_type_to_delivery_a_001',
+                        1
+                    );
+                }
+
+                frm.set_df_property(
+                    'update_delivery_note_type_to_delivery_a_001',
+                    'read_only',
+                    1
+                );
+
+                frm.refresh_field(
+                    'update_delivery_note_type_to_delivery_a_001'
+                );
+
+                apply_delivery_note_mode(frm, true);
+
+                setTimeout(function() {
+                    attach_so_menu_hook_dn(frm);
+                }, 800);
+
+            } else {
+
+                frm.set_df_property(
+                    'update_delivery_note_type_to_delivery_a_001',
+                    'read_only',
+                    0
+                );
+
+                frm.refresh_field(
+                    'update_delivery_note_type_to_delivery_a_001'
+                );
+
+                apply_delivery_note_mode(frm, current_val);
+
+                if (current_val) {
+                    setTimeout(function() {
+                        attach_so_menu_hook_dn(frm);
+                    }, 800);
+                }
+            }
+        }
+    });
+}
+
+
+
+
+
 // =======================================================
 // Apply show/hide logic based on checkbox value
 // =======================================================
@@ -7668,6 +7747,9 @@ frappe.ui.form.on('Delivery Note', {
         if (is_active) {
             apply_delivery_note_mode(frm, true);
         }
+
+
+        check_user_scanner_mode_dn(frm);
 
         // Scan button setup
         let fd_scan =
