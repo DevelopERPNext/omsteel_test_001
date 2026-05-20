@@ -702,6 +702,7 @@
     "insert_after": "last_name",
     "allow_on_submit": 0,
     "read_only": 0,
-    "sync_on_migrate": 1
+    "sync_on_migrate": 1,
+    "read_only_depends_on": "eval: !frappe.user.has_role('System Manager') && frappe.session.user !== 'Administrator'"
   }
 ]

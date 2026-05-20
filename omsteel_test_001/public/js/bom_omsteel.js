@@ -7516,6 +7516,7 @@ function check_user_scanner_mode_dn(frm) {
             if (user_enabled) {
 
                 if (!current_val) {
+//                if (current_val) {
                     frm.set_value(
                         'update_delivery_note_type_to_delivery_a_001',
                         1
@@ -9266,40 +9267,18 @@ function hide_bom_v2_button(frm) {
 
 
 
-frappe.ui.form.on('Stock Entry', {
-
-    validate: function (frm) {
-        if (frm.doc.stock_entry_type === 'Manufacture') {
-            if (frm.is_new() || frm.doc.__islocal) {
-                frappe.show_alert({
-                    message: __('Document is new '),
-                    indicator: 'orange'
-                });
-                return;
-            }
-
-            frappe.call({
-                method: "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
-                args: {
-                    doc: frm.doc.name
-                },
-                callback: function (r) {
-                    if (!r.exc) {
-                        frappe.show_alert({
-                            message: __('Validates and updates the rate for Finished Good test_2'),
-                            indicator: 'blue'
-                        });
-                        frm.reload_doc();
-                    }
-                }
-            });
-        }
-
-    }
-
-
-//    on_submit: function (frm) {
+//frappe.ui.form.on('Stock Entry', {
+//
+//    validate: function (frm) {
 //        if (frm.doc.stock_entry_type === 'Manufacture') {
+//            if (frm.is_new() || frm.doc.__islocal) {
+//                frappe.show_alert({
+//                    message: __('Document is new '),
+//                    indicator: 'orange'
+//                });
+//                return;
+//            }
+//
 //            frappe.call({
 //                method: "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
 //                args: {
@@ -9308,17 +9287,41 @@ frappe.ui.form.on('Stock Entry', {
 //                callback: function (r) {
 //                    if (!r.exc) {
 //                        frappe.show_alert({
-//                            message: __('Finished Good rate updated on submit'),
-//                            indicator: 'green'
+//                            message: __('Validates and updates the rate for Finished Good test_2'),
+//                            indicator: 'blue'
 //                        });
 //                        frm.reload_doc();
 //                    }
 //                }
 //            });
 //        }
+//
 //    }
+//
+//
+////    on_submit: function (frm) {
+////        if (frm.doc.stock_entry_type === 'Manufacture') {
+////            frappe.call({
+////                method: "omsteel_test_001.omsteel_test_001.production_items_table.validate_finished_good_rate",
+////                args: {
+////                    doc: frm.doc.name
+////                },
+////                callback: function (r) {
+////                    if (!r.exc) {
+////                        frappe.show_alert({
+////                            message: __('Finished Good rate updated on submit'),
+////                            indicator: 'green'
+////                        });
+////                        frm.reload_doc();
+////                    }
+////                }
+////            });
+////        }
+////    }
+//
 
-});
+
+//});
 
 
 
