@@ -7601,6 +7601,14 @@ function apply_delivery_note_mode(frm, is_active) {
             }
 
             frm.refresh_field('items');
+
+
+
+            // -------------- V_2 --------------------
+            // ── RESTORE Add Row buttons ──
+            set_items_add_row_buttons_visibility(frm, false);
+
+
         }, 100);
 
         return;
@@ -7618,7 +7626,12 @@ function apply_delivery_note_mode(frm, is_active) {
         'btn_add_batch_item_delivery_note', 'items', 'items_section',
         'update_delivery_note_type_to_delivery_a_001', 'return_against',
         'against_sales_order_to_delivery_a_001',
-        'check_validate_against_sales_order_to_delivery_a_001'
+        'check_validate_against_sales_order_to_delivery_a_001',
+        // --
+        'branch_link_mode_of_payment_dn_a_001',
+        'branch_link_app_additional_settings_to_config',
+        'data_set_warehouse_form_app_additional_settings_to_config'
+
     ];
 
     frm.fields.forEach(function(field) {
@@ -7669,6 +7682,14 @@ function apply_delivery_note_mode(frm, is_active) {
 
         frm.refresh_field('items');
         make_check_so_table_readonly_dn(frm);
+
+
+
+        // -------------- V_2 --------------------
+        // ── HIDE Add Row buttons ──
+        set_items_add_row_buttons_visibility(frm, true);
+
+
         reposition_batch_scanner_section_delivery_note(frm);
         open_so_section_by_fieldname(
             frm,
@@ -8824,6 +8845,35 @@ function clear_scanner_data_delivery_note(frm) {
     frm.batch_scanner_current_batch = null;
 }
 
+
+
+
+
+// -------------- V_2 --------------------
+// =======================================================
+// Hide / Show "Add Row" buttons in items grid
+// =======================================================
+function set_items_add_row_buttons_visibility(frm, hide) {
+    let items_fd = frm.fields_dict['items'];
+    if (!items_fd || !items_fd.$wrapper) return;
+
+    let $wrapper = items_fd.$wrapper;
+
+    function apply() {
+        if (hide) {
+            $wrapper.find('.grid-add-row').hide();
+            $wrapper.find('.grid-add-multiple-rows').hide();
+        } else {
+            $wrapper.find('.grid-add-row').show();
+            $wrapper.find('.grid-add-multiple-rows').show();
+        }
+    }
+
+    apply();
+
+    setTimeout(function() { apply(); }, 200);
+    setTimeout(function() { apply(); }, 600);
+}
 
 
 
