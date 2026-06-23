@@ -704,5 +704,59 @@
     "read_only": 0,
     "sync_on_migrate": 1,
     "read_only_depends_on": "eval: !frappe.user.has_role('System Manager') && frappe.session.user !== 'Administrator'"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Item",
+    "module": "Omsteel Test 001",
+    "name": "item_machine_speeds_tab",
+    "fieldname": "machine_speeds_tab",
+    "fieldtype": "Tab Break",
+    "label": "Machine Speeds",
+    "insert_after": "total_projected_qty",
+    "allow_on_submit": 0,
+    "read_only": 0,
+    "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Item",
+    "module": "Omsteel Test 001",
+    "name": "item_machine_speeds",
+    "fieldname": "machine_speeds",
+    "fieldtype": "Table",
+    "label": "Machine Speeds",
+    "options": "Item Machine Speed",
+    "insert_after": "machine_speeds_tab",
+    "allow_on_submit": 0,
+    "read_only": 0,
+    "sync_on_migrate": 1
+  },
+   {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "production_working_hours_a_010",
+    "fieldname": "production_working_hours",
+    "fieldtype": "Select",
+    "label": "س. عمل الانتاج",
+    "options": "10.30\n8.30",
+    "insert_after": "shift_type_a_010",
+    "allow_on_submit": 0,
+    "read_only": 0,
+    "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "actual_machine_speed_a_010",
+    "fieldname": "actual_machine_speed",
+    "fieldtype": "Float",
+    "label": "سرعة الالة الفعلي",
+    "insert_after": "project",
+    "allow_on_submit": 1,
+    "read_only": 0,
+    "sync_on_migrate": 1
   }
 ]

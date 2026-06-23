@@ -1,0 +1,59 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-06-23 12:30:33.582805",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "machine_name",
+  "max_machine_speed",
+  "standard_machine_speed"
+ ],
+ "fields": [
+  {
+   "fieldname": "machine_name",
+   "fieldtype": "Link",
+   "in_filter": 1,
+   "in_global_search": 1,
+   "in_list_view": 1,
+   "in_preview": 1,
+   "in_standard_filter": 1,
+   "label": "\u0627\u0644\u0645\u0627\u0643\u064a\u0646\u0629",
+   "options": "Workstation Type"
+  },
+  {
+   "fieldname": "max_machine_speed",
+   "fieldtype": "Float",
+   "in_filter": 1,
+   "in_list_view": 1,
+   "in_preview": 1,
+   "in_standard_filter": 1,
+   "label": "\u0633\u0631\u0639\u0629 \u0627\u0644\u0622\u0644\u0629 \u0627\u0644\u0642\u0635\u0648\u0649"
+  },
+  {
+   "fieldname": "standard_machine_speed",
+   "fieldtype": "Float",
+   "in_filter": 1,
+   "in_list_view": 1,
+   "in_preview": 1,
+   "in_standard_filter": 1,
+   "label": "\u0633\u0631\u0639\u0629 \u0627\u0644\u0622\u0644\u0629 \u0627\u0644\u0642\u064a\u0627\u0633\u064a\u0629"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-06-23 12:36:22.108210",
+ "modified_by": "m.khatab@punditnet.com",
+ "module": "Omsteel Test 001",
+ "name": "Item Machine Speed",
+ "owner": "m.khatab@punditnet.com",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
