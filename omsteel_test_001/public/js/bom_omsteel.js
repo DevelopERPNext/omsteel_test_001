@@ -4914,7 +4914,7 @@ frappe.ui.form.on('Stock Entry', {
 
 function toggle_qty_editable(frm) {
     if (frm.fields_dict.items && frm.fields_dict.items.grid) {
-        const editable = ["Material Transfer", "Material Issue"].includes(frm.doc.stock_entry_type);
+        const editable = ["Material Transfer", "Material Issue", "Repack"].includes(frm.doc.stock_entry_type);
 
         frm.fields_dict.items.grid.update_docfield_property('qty', 'read_only', !editable);
         frm.fields_dict.items.grid.refresh();

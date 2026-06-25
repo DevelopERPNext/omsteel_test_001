@@ -758,5 +758,19 @@
     "allow_on_submit": 1,
     "read_only": 0,
     "sync_on_migrate": 1
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Work Order",
+    "module": "Omsteel Test 001",
+    "name": "machine_operator_name_a_010",
+    "fieldname": "machine_operator_name_a_010",
+    "fieldtype": "Link",
+    "label": "اسم مشغل الماكينة",
+    "options": "Machine Operator",
+    "insert_after": "default_warehouses_for_production_a_010",
+    "allow_on_submit": 0,
+    "read_only": 0,
+    "sync_on_migrate": 1
   }
 ]
